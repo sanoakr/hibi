@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>org.hibi.brief</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>@REPO@/.venv/bin/hibi</string>
+		<string>brief</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>@HOME@</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>StartCalendarInterval</key>
+	<!-- 6:30 に送る。届かなければ 6:45 にもう一度（今日すでに送っていれば何もしない） -->
+	<array>
+		<dict>
+			<key>Hour</key>
+			<integer>6</integer>
+			<key>Minute</key>
+			<integer>30</integer>
+		</dict>
+		<dict>
+			<key>Hour</key>
+			<integer>6</integer>
+			<key>Minute</key>
+			<integer>45</integer>
+		</dict>
+	</array>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>StandardOutPath</key>
+	<string>@HOME@/Library/Logs/hibi/brief.out.log</string>
+	<key>StandardErrorPath</key>
+	<string>@HOME@/Library/Logs/hibi/brief.err.log</string>
+</dict>
+</plist>

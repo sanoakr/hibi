@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}ログイン — hibi{% endblock %}
+{% block content %}
+<h1>ログイン</h1>
+<p class="muted">Tailscale の許可リストにないときは、UI のトークン（サーバーの <code>~/.hibi/secrets/ui-token</code>）を入れてください。</p>
+{% if failed %}<p class="error">トークンが違います。</p>{% endif %}
+<form method="post" action="{{ base }}/ui/login?next={{ next | urlencode }}" class="login">
+  <input type="password" name="token" autocomplete="current-password" required autofocus aria-label="トークン">
+  <button type="submit">ログイン</button>
+</form>
+{% endblock %}

@@ -1,0 +1,18 @@
+# 周期タスクのひな形の例。~/.hibi/recurring.toml に写して使う（design.md §6.1）。
+# rrule は RFC 5545 の RRULE（カレンダーと同じ書き方）。期限の lead_days 日前から回が作られる。
+# 回は取り込み（15 分ごと）のたびに作られ、同じ回は二度作られない。済んだ回も作り直さない。
+
+[[template]]
+id = "weekly-report"                    # 英小文字・数字・-・_
+title = "週報を出す"
+rrule = "FREQ=WEEKLY;BYDAY=FR"          # 毎週金曜
+lead_days = 2
+estimate_minutes = 30
+importance = "medium"                   # high / medium / low
+
+[[template]]
+id = "expense"
+title = "経費精算"
+rrule = "FREQ=MONTHLY;BYMONTHDAY=25"    # 毎月 25 日
+lead_days = 5
+importance = "medium"

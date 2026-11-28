@@ -1,0 +1,22 @@
+{# AI との作業の 1 項目（返事待ち・確認したい決定）。kind は pending か decision。操作すると、この行が結果に置き換わる #}
+<li class="ai-item" id="ai-{{ x.key }}">
+  <span class="muted">{{ x.theme }}</span>　{{ x.text }}{% if x.conflict %} <span class="error">食い違いの可能性</span>{% endif %}
+  {% if x.key %}
+  <div class="actions" hx-target="#ai-{{ x.key }}" hx-swap="outerHTML" hx-vals='{"label": {{ x.text | tojson }}}'>
+    {% if kind == "pending" %}
+    <button hx-post="{{ base }}/ui/api/kioku/{{ x.key }}/resolved" title="{{ help.resolved }}">片付いた</button>
+    <button hx-post="{{ base }}/ui/api/kioku/{{ x.key }}/wrong" title="{{ help.wrong }}">違う</button>
+    <button hx-post="{{ base }}/ui/api/kioku/{{ x.key }}/task" hx-vals='{"title": {{ x.text | tojson }}}'>タスクにする</button>
+    {% else %}
+    <button hx-post="{{ base }}/ui/api/kioku/{{ x.key }}/confirmed" title="{{ help.confirmed }}">{{ labels.confirmed }}</button>
+    <button hx-post="{{ base }}/ui/api/kioku/{{ x.key }}/done" title="{{ help.done }}">{{ labels.done }}</button>
+    <button hx-post="{{ base }}/ui/api/kioku/{{ x.key }}/wrong" title="{{ help.wrong }}">違う</button>
+    <button hx-post="{{ base }}/ui/api/kioku/{{ x.key }}/proposal" title="{{ help.proposal }}">{{ labels.proposal }}</button>
+    <form class="inline" hx-post="{{ base }}/ui/api/kioku/{{ x.key }}/changed">
+      <input name="text" maxlength="300" required placeholder="正しい文（メールの文は貼らない）" aria-label="正しい文">
+      <button type="submit" title="{{ help.changed }}">もう変わった</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</li>

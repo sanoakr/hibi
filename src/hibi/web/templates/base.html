@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}hibi{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ base }}/ui/static/favicon.svg">
+  <link rel="stylesheet" href="{{ base }}/ui/static/style.css">
+  <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
+</head>
+<body hx-headers='{"x-hibi-ui": "1"}'>
+  <header class="nav">
+    <a class="brand" href="{{ base }}/ui/today">hibi</a>
+    <a href="{{ base }}/ui/today">今日</a>
+    <a href="{{ base }}/ui/tasks">タスク</a>
+    <a href="{{ base }}/ui/health">状態</a>
+    <span class="spacer"></span>
+    <a href="/ui/" class="muted" title="kioku（会話の記憶）">kioku →</a>
+    <a href="https://github.com/sanoakr/hibi/blob/main/README.ja.md" class="muted" target="_blank" rel="noopener" title="GitHub の README（日本語）">GitHub ↗</a>
+    <a href="{{ base }}/ui/logout" class="muted">ログアウト</a>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

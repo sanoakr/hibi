@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+dist/
+*.db
+*.db-*
+.env
+.env.*
+CLAUDE.md
+
+# 個人の設定（~/.hibi/accounts.toml に置く。例は accounts.example.toml）
+/accounts.toml

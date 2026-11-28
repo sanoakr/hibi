@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}状態 — hibi{% endblock %}
+{% block content %}
+<h1>状態</h1>
+<section>
+  <h2>取り込み</h2>
+  <p>最後の成功: {{ last_ok or "なし" }}</p>
+  <table><thead><tr><th>ジョブ</th><th>開始</th><th>結果</th><th>内容</th></tr></thead><tbody>
+  {% for r in runs %}<tr><td>{{ r["job"] }}</td><td>{{ r["started_at"][5:16] | replace("T", " ") }}</td><td>{{ "○" if r["ok"] else ("×" if r["ok"] == 0 else "…") }}</td><td class="detail">{{ r["detail"] or "" }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+<section>
+  <h2>毎日の点検</h2>
+  <table><thead><tr><th>日時</th><th>結果</th><th>失敗・警告</th></tr></thead><tbody>
+  {% for h in history %}<tr><td>{{ h["ts"][5:16] | replace("T", " ") }}</td><td>{{ "○" if h["ok"] else "×" }}</td>
+  <td class="detail">{% for c in h["checks"] if (not c["ok"]) or c["warning"] %}{{ c["name"] }}: {{ c["warning"] or c["detail"] }}{% if not loop.last %}、{% endif %}{% endfor %}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+<section>
+  <h2>メールの区分（キャッシュ）</h2>
+  <p>{% for k, v in counts | dictsort %}{{ k }} {{ v }}{% if not loop.last %}・{% endif %}{% endfor %}</p>
+  <p>抽出: {{ extractions[0] or 0 }} 通、タスクにした項目 {{ extractions[1] or 0 }}、失敗 {{ extractions[2] or 0 }}</p>
+</section>
+<section>
+  <h2>使われ方（直近 30 日）</h2>
+  <p>{% for k, v in stats["counts"] | dictsort %}{{ k }} {{ v }}{% if not loop.last %}・{% endif %}{% endfor %}</p>
+  <p>自動のタスクを不要にした割合（誤検出の目安）: {{ stats["dismiss_rate"] if stats["dismiss_rate"] is not none else "—" }}</p>
+</section>
+{% endblock %}

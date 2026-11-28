@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}今日 — hibi{% endblock %}
+{% block content %}
+<h1>{{ b.subject | replace("[hibi] ", "") | replace("のブリーフィング", "") }}</h1>
+{% if b.warnings %}
+<section class="warnings"><h2>警告</h2><ul>{% for w in b.warnings %}<li>{{ w }}</li>{% endfor %}</ul></section>
+{% endif %}
+
+<section>
+  <h2>予定</h2>
+  <div class="cols">
+  {% for title, lines in events %}
+    <div><h3>{{ title }}</h3><ul class="plain">{% for l in lines %}<li>{{ l }}</li>{% else %}<li class="muted">予定なし</li>{% endfor %}</ul></div>
+  {% endfor %}
+  </div>
+  {% if b.conflicts %}<p class="error">重複: {{ b.conflicts | join("、") }}</p>{% endif %}
+  {% if b.invites %}<h3>カレンダーにまだ無い招待</h3><ul class="plain">{% for i in b.invites %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}
+</section>
+
+<section>
+  <h2>タスク</h2>
+  <form class="add" hx-post="{{ base }}/ui/api/tasks" hx-target="#added" hx-swap="afterbegin" hx-on::after-request="if(event.detail.successful) this.reset()">
+    <input name="title" placeholder="タスクを足す" required aria-label="件名">
+    <input name="due" placeholder="期限（2026-12-01、+3、tomorrow）" aria-label="期限">
+    <select name="importance" aria-label="重要度"><option value="medium">重要度 中</option><option value="high">重要度 高</option><option value="low">重要度 低</option></select>
+    <select name="kind" aria-label="種類"><option value="short">短期</option><option value="long">長期</option></select>
+    <button type="submit">足す</button>
+  </form>
+  <ul class="tasks" id="added"></ul>
+  {% for key, title, rows, tier in sections %}
+  <div class="tier tier-{{ tier }}">
+  <h3>{{ title }}（{{ rows | length }}）</h3>
+  <ul class="tasks">{% for r in rows %}{% include "_task_row.html" %}{% endfor %}</ul>
+  </div>
+  {% else %}
+  <p class="muted">開いているタスクはありません。</p>
+  {% endfor %}
+  {% if other_count %}<p class="muted">ほかに開いたタスクが {{ other_count }} 件（<a href="{{ base }}/ui/tasks">一覧</a>）</p>{% endif %}
+</section>
+
+{% if ai or b.ai_note %}
+<section class="ai">
+  <h2>AI との作業</h2>
+  {% if b.ai_note %}<p class="muted">{{ b.ai_note }}</p>{% endif %}
+  {% for title, d in ai %}
+  <details{% if loop.first %} open{% endif %}>
+    <summary>{{ title }}</summary>
+    {% if d.done %}<h3>やったこと</h3><ul class="plain">{% for x in d.done %}<li><span class="muted">{{ x.theme }}</span>　{{ x.text }}</li>{% endfor %}</ul>{% endif %}
+    {% if d.pending %}<h3>返事待ち</h3><p class="muted hint">片付いたものと、読み取りが間違っているものだけ押す。</p><ul class="plain">{% for x in d.pending %}{% with kind = "pending" %}{% include "_ai_item.html" %}{% endwith %}{% endfor %}</ul>{% endif %}
+    {% if d.decisions %}<h3>確認したい決定</h3><p class="muted hint">AI との会話から「決めたこと」として記録した内容。合っていれば「合っている」、実行し終えていれば「済んだ」。間違いは「違う」「決めていない」「もう変わった」。押さなくても数日で欄から消える。</p><ul class="plain">{% for x in d.decisions %}{% with kind = "decision" %}{% include "_ai_item.html" %}{% endwith %}{% endfor %}</ul>{% endif %}
+    {% if loop.first and d.backlog_open %}<p class="muted">溜まっている未解決 {{ d.backlog_open }} 件（直近 {{ d.backlog_days }} 日）</p>{% endif %}
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section>
+  <h2>新着（{{ b.since.strftime("%m/%d %H:%M") }} 以降、返信済みを除く）</h2>
+  <ul class="plain">{% for m in b.new_mail %}<li>{{ m.label() }}</li>{% else %}<li class="muted">なし</li>{% endfor %}</ul>
+  {% if b.new_mail_more %}<p class="muted">ほか {{ b.new_mail_more }} 通</p>{% endif %}
+  {% if b.undelivered %}<h3>送れなかったメール</h3><ul class="plain">{% for u in b.undelivered %}<li>{{ u }}</li>{% endfor %}</ul>{% endif %}
+  {% if b.notices %}<h3>組織の通知</h3><ul class="plain">{% for n in b.notices %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+</section>
+{% endblock %}

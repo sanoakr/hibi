@@ -1,0 +1,36 @@
+[project]
+name = "hibi"
+version = "0.2.0"
+description = "Local-first daily task and schedule assistant that reads mail, calendars and kioku"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "SANO Akira", email = "sano@maica.org" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "google-auth>=2.63.0",
+    "icalendar>=7.3.2",
+    "jinja2>=3.1.6",
+    "mcp>=2.3.0",
+    "msal>=1.39.0",
+    "python-dateutil>=4.0.0",
+    "python-multipart>=0.0.34",
+    "requests>=2.34.2",
+    "starlette>=1.10.0",
+    "uvicorn>=0.54.0",
+]
+
+[project.scripts]
+hibi = "hibi.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.16.2",
+    "pytest>=9.2.0",
+]

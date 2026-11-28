@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}タスク — hibi{% endblock %}
+{% block content %}
+<h1>タスク</h1>
+<form class="filters" method="get">
+  <select name="status" aria-label="状態">
+    <option value="open"{% if status == "open" %} selected{% endif %}>開いているもの</option>
+    <option value="closed"{% if status == "closed" %} selected{% endif %}>閉じたもの</option>
+    <option value="all"{% if status == "all" %} selected{% endif %}>すべて</option>
+  </select>
+  <select name="kind" aria-label="種類"><option value="">種類すべて</option>{% for k in kinds %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ kind_labels[k] }}</option>{% endfor %}</select>
+  <select name="urgency" aria-label="緊急度"><option value="">緊急度すべて</option>{% for u in levels %}<option value="{{ u }}"{% if u == level %} selected{% endif %}>{{ urgency_labels[u] }}</option>{% endfor %}</select>
+  <select name="source" aria-label="出どころ">
+    <option value="">出どころすべて</option>
+    {% for s, l in [("mail", "メール"), ("manual", "手で足した"), ("recurring", "周期")] %}<option value="{{ s }}"{% if s == source %} selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select>
+  <button type="submit">絞る</button>
+</form>
+<p class="muted">{{ rows | length }} 件</p>
+<ul class="tasks">{% for r in rows %}{% include "_task_row.html" %}{% endfor %}</ul>
+{% endblock %}

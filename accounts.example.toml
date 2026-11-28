@@ -1,0 +1,52 @@
+# hibi のアカウント設定の例。~/.hibi/accounts.toml に写して使う。
+# パスワードはここに書かない。`uv run hibi secret set imap-<id>` で ~/.hibi/secrets/ に保存する。
+
+[[mail]]
+id = "work"                              # 英小文字・数字・-・_（秘密情報の名前 imap-<id> に使う）
+imap_host = "imap.example.com"
+imap_port = 993                          # IMAPS（TLS）。証明書は必ず検証する
+username = "your-login-name"             # IMAP のログイン名
+address = "you@example.com"       # このアカウントのメールアドレス
+
+# 自分のアドレスのうち、上の [[mail]] に無いもの。受信箱に届いた「差出人が自分」のメールを送信済みの控えとして扱う
+# [identity]
+# addresses = ["you@example.org"]
+
+# 仕分けの規則（design.md §5.1.1）
+[rules]
+trusted_authserv_ids = ["mx.example.com"]  # Authentication-Results を信頼する受信側の関門（authserv-id）
+org_domains = ["example.com"]          # 組織のドメイン（組織内の一斉通知の区分、表示名の偽装の判定に使う）
+org_names = ["Example Univ"]          # 組織の名前。これを名乗るのに組織のドメインでなければ、なりすましの疑い
+
+# Web UI の接頭辞。tailscale serve で https://<host>/hibi/ に出すときに合わせる（kioku が / を使うため）
+# [ui]
+# base_path = "/hibi"
+
+# Teams（Graph、design.md §5.3）。本人のテナントに登録したアプリの ID（秘密ではない）
+# [teams]
+# tenant_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+# client_id = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+
+# 作業の枠の自動提案（design.md §8.1）。「hibi 提案」にだけ書く。まず `hibi plan` で内容を確かめてから enabled にする
+# [planner]
+# enabled = false
+# work_start = 9
+# work_end = 18
+# max_per_day = 2        # 1 日に置く枠の数
+# max_total = 15         # 開いた自動の提案の全体の上限
+# max_block_minutes = 120
+
+# Google カレンダー（サービスアカウント。docs/google-calendar-setup.md）
+# [calendar]
+# read = ["you@gmail.com"]               # サービスアカウントに共有した、読むカレンダーの ID
+# write = "you@gmail.com"                # 本カレンダーへの書き込みを許す先（共有を「予定の変更」に上げてから。design.md §8.2）
+#                                        # 複数なら配列にする（先頭が既定）: write = ["you@gmail.com", "lecture-id@group.calendar.google.com"]
+# share_with = "you@gmail.com"           # 提案用のカレンダー「hibi 提案」を共有する相手
+
+[briefing]
+smtp_host = "smtp.example.com"
+smtp_port = 25
+starttls = true                          # STARTTLS が無ければ送らない
+from = "you@example.com"
+to = "you@example.com"            # 送り先はこの 1 件に固定される
+# smtp_username = "..."                  # 認証が要るサーバーだけ。パスワードは `hibi secret set smtp-briefing`

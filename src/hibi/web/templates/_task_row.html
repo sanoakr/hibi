@@ -1,0 +1,45 @@
+{% set t = r.t %}
+<li class="task u-{{ r.urgency }} imp-{{ t.importance }}{% if not t.is_open %} closed{% endif %}" id="task-{{ t.id }}" style="--u: {{ r.color }}">
+  <div class="task-main">
+    <span class="mark" title="{{ r.kind_label }}">{{ r.kind_mark }}</span>
+    <span class="badge u">{{ r.urgency_label }}</span>
+    {% if t.importance == "high" %}<span class="badge imp">重要</span>{% endif %}
+    {% if t.status == "waiting" %}<span class="badge wait">待</span>{% endif %}
+    {% if r.stale %}<span class="badge stale">滞</span>{% endif %}
+    {% if not t.is_open %}<span class="badge">{{ r.status_label }}</span>{% endif %}
+    <span class="title">{{ t.title }}</span>
+    {% if t.due %}<span class="due">期限 {{ t.due | replace("T", " ") }}</span>{% endif %}
+    {% if r.progress %}<span class="muted">進み {{ r.progress[0] }}/{{ r.progress[1] }}</span>{% endif %}
+    {% if r.next_step %}<span class="muted">次の一手: {{ r.next_step }}</span>{% endif %}
+  </div>
+  {% if t.source.get("type") == "mail" %}
+  <div class="source muted">{{ r.source_kind }} ← {{ t.source.get("from", "") }}「{{ t.source.get("subject", "") }}」{% if t.source.get("quote") %}<q>{{ t.source.get("quote") }}</q>{% endif %}</div>
+  {% endif %}
+  {% if r.related %}
+  <div class="related muted">関連する会話（kioku）:
+    {% for s in r.related %}<a href="/ui/sessions/{{ s.session_id | urlencode }}" title="{{ s.one_line }}">{{ s.started_at }} {{ s.title }}</a>{% if not loop.last %}・{% endif %}{% endfor %}
+  </div>
+  {% endif %}
+  <div class="actions" hx-target="#task-{{ t.id }}" hx-swap="outerHTML">
+    {% if t.is_open %}
+    <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/done">済み</button>
+    <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/snooze" hx-vals='{"days": "1"}'>明日まで隠す</button>
+    <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/snooze" hx-vals='{"days": "7"}'>1 週間</button>
+    {% if t.status == "waiting" %}
+    <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/status" hx-vals='{"value": "todo"}'>待ちを外す</button>
+    {% else %}
+    <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/status" hx-vals='{"value": "waiting"}'>待ち</button>
+    {% endif %}
+    <select name="value" hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/importance" hx-trigger="change" aria-label="重要度">
+      {% for imp in importance %}<option value="{{ imp }}"{% if imp == t.importance %} selected{% endif %}>重要度 {{ importance_labels[imp] }}</option>{% endfor %}
+    </select>
+    {% if t.created_by.startswith("llm") or t.created_by == "rule" %}
+    <button class="warn" hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/dismiss" title="自動で作られたが要らなかった（誤検出として数える）">不要</button>
+    {% else %}
+    <button class="warn" hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/cancel">取りやめ</button>
+    {% endif %}
+    {% else %}
+    <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/reopen">開き直す</button>
+    {% endif %}
+  </div>
+</li>
