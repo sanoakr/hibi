@@ -1,6 +1,6 @@
 [project]
 name = "hibi"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local-first daily task and schedule assistant that reads mail, calendars and kioku"
 readme = "README.md"
 license = "MIT"
