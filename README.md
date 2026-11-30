@@ -302,7 +302,7 @@ Without `--home`, the data lives in a temporary directory that is removed when t
 
 | Screen | What the demo shows |
 |---|---|
-| Today (`/ui/today`) | Warnings (a failed collect run, a suspected spoofing mail), today's and tomorrow's events with an overlap and proposal-calendar blocks, an invitation not yet on the calendar, tasks by urgency (overdue, today, tomorrow, within 10 days, recurring, long-term with milestones, waiting, new), related kioku conversations, the "AI work" section with correction buttons, new mail, undelivered mail and organization notices |
+| Today (`/ui/today`) | Warnings (a failed collect run, a suspected spoofing mail), events for the next three days (today, tomorrow and the day after) with an overlap and proposal-calendar blocks, an invitation not yet on the calendar, tasks by urgency (overdue, today, tomorrow, within 10 days, recurring, long-term with milestones, waiting, new), related kioku conversations, the "AI work" section with correction buttons, new mail, undelivered mail and organization notices |
 | Tasks (`/ui/tasks`) | Filters by status, kind, urgency and source; closed tasks; a snoozed task and a stalled long-term task |
 | Health (`/ui/health`) | Job runs, 14 days of daily checks (one SMTP failure, two certificate warnings), mail categories, extraction counts and usage statistics |
 

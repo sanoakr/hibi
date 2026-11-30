@@ -181,9 +181,11 @@ def test_briefing_contents() -> None:
     assert today == ["10:00–11:00 会議 A", "10:30–11:30 会議 B", "13:00–14:00 ［提案］作業枠"]
     assert len(b.conflicts) == 1  # 提案は重複に数えない
     assert [e.label() for e in b.events[NOW.date() + timedelta(days=1)]] == ["終日 休日"]
+    assert len(b.events) == 3 and b.events[NOW.date() + timedelta(days=2)] == []  # 今日から 3 日分（明後日まで）
     assert b.warnings == []
     text = render_text(b)
     assert "■ 今日の予定 11/22（日）" in text and "相談" in text
+    assert "■ 明後日の予定 11/24（火）" in text
     assert "&lt;" not in text and "<li>" in render_html(b)
 
 

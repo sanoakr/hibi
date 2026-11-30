@@ -20,7 +20,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 
 from hibi import kioku
-from hibi.brief import URGENCY_COLORS, ai_day_title, build_briefing, day_label, group_tasks
+from hibi.brief import URGENCY_COLORS, ai_day_title, build_briefing, day_label, group_tasks, relative_day
 from hibi.calendar.collect import PROPOSAL_META_KEY
 from hibi.health import read_history
 from hibi.secrets import SecretError, read_secret, write_secret
@@ -208,7 +208,7 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
             for key, tier in (("today", 1), ("tomorrow", 2), ("week", 3), ("recurring", 4), ("long", 4), ("waiting", 4), ("new", 4))
             if groups[key]
         ]
-        events = [(("今日" if d == b.day else "明日") + " " + day_label(d), [e.label() for e in lines]) for d, lines in b.events.items()]
+        events = [(relative_day(d, b.day) + " " + day_label(d), [e.label() for e in lines]) for d, lines in b.events.items()]
         ai = [(ai_day_title(d), d) for d in b.ai_days]
         return render(request, "today.html", b=b, sections=sections, other_count=len(groups["other"]), events=events,
                       ai=ai, now=now, user=request.headers.get(TS_LOGIN_HEADER, ""))
