@@ -2,7 +2,7 @@
 
 並び（P1 で出せるもの）:
 1. 警告（取り込みの失敗、なりすましの疑い）
-2. 今日と明日の予定（共有したカレンダーと提案用のカレンダー、重複予約）
+2. 今日から 3 日分（今日・明日・明後日）の予定（共有したカレンダーと提案用のカレンダー、重複予約）
 3. カレンダーにまだ無い会議の招待
 4. 前回のブリーフィングからの新着（やり取りのある相手・自分が To / Cc。返信済みと迷惑メールは除く）
 5. 組織の通知（件名だけ）と、捨てたメールの件数
@@ -29,6 +29,9 @@ SUSPECT_LIMIT = 5
 DEFAULT_LOOKBACK_HOURS = 24
 _WEEKDAYS = "月火水木金土日"
 RECURRING_LOOKAHEAD_DAYS = 7
+# 予定を出す日数（今日から）
+EVENT_DAYS = 3
+_RELATIVE_DAYS = ("今日", "明日", "明後日")
 # 緊急度の色（design.md §6.3）。色だけに頼らず、文字の印も付ける
 URGENCY_COLORS = {"overdue": "#c62828", "now": "#ef6c00", "near": "#f9a825", "week": "#1565c0", "later": "#757575", "none": "#bdbdbd"}
 
@@ -38,6 +41,12 @@ Line = str | tuple[str, str]
 
 def day_label(day: date) -> str:
     return f"{day.month}/{day.day}（{_WEEKDAYS[day.weekday()]}）"
+
+
+def relative_day(day: date, today: date) -> str:
+    """今日からの日の呼び名（今日・明日・明後日）。それより先は空。"""
+    offset = (day - today).days
+    return _RELATIVE_DAYS[offset] if 0 <= offset < len(_RELATIVE_DAYS) else ""
 
 
 def _parse_when(value: str, tz: Any) -> tuple[datetime, bool]:
@@ -267,7 +276,7 @@ def build_briefing(store: Store, proposal_ids: set[str], now: datetime | None = 
         _add_tasks(b, tasks, now)
 
     # 2. 予定
-    for offset in (0, 1):
+    for offset in range(EVENT_DAYS):
         day = b.day + timedelta(days=offset)
         b.events[day] = _events(store, day, proposal_ids, tz)
     b.conflicts = _conflicts(b.events[b.day])
@@ -336,7 +345,7 @@ def _sections(b: Briefing) -> list[tuple[str, list[Line]]]:
     if b.warnings:
         sections.append(("警告", list(b.warnings)))
     for day, lines in b.events.items():
-        title = f"{'今日' if day == b.day else '明日'}の予定 {day_label(day)}"
+        title = f"{relative_day(day, b.day)}の予定 {day_label(day)}"
         body = [x.label() for x in lines] or ["予定なし"]
         if day == b.day and b.conflicts:
             body += [f"重複: {c}" for c in b.conflicts]
