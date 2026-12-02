@@ -131,6 +131,20 @@ class RulesConfig:
     org_names: tuple[str, ...] = ()  # 表示名の偽装の判定に使う組織の名前
 
 
+NOTIFY_DETAILS = ("title", "count")
+QUIET_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
+
+
+@dataclass(frozen=True)
+class NotifyConfig:
+    """知らせ（design.md §9.1）。hibi は件を決めるだけで、送るのは Orca の bot。"""
+
+    quiet: tuple[tuple[int, int], tuple[int, int]] | None = ((22, 0), (6, 30))  # 静かな時間（始め・終わり、日をまたいでよい）
+    detail: str = "title"  # title：題を出す / count：種類と時刻だけ
+    event_lead_minutes: int = 10  # 予定の何分前に知らせるか
+    link: str | None = None  # 知らせに添える hibi の画面の URL
+
+
 @dataclass(frozen=True)
 class AppConfig:
     mail: tuple[MailAccount, ...] = field(default_factory=tuple)
@@ -143,6 +157,7 @@ class AppConfig:
     planner: PlannerConfig = field(default_factory=PlannerConfig)
     deadlines: DeadlineConfig = field(default_factory=DeadlineConfig)
     backup: BackupConfig = field(default_factory=BackupConfig)
+    notify: NotifyConfig = field(default_factory=NotifyConfig)
 
     @property
     def self_addresses(self) -> frozenset[str]:
@@ -316,6 +331,7 @@ def parse_config(data: dict[str, Any]) -> AppConfig:
         if not isinstance(keep, int) or isinstance(keep, bool) or keep < 1:
             raise ConfigError("[backup]: `keep` は 1 以上の整数")
         backup = BackupConfig(dest=dest, keep=keep)
+    notify = _parse_notify(data.get("notify")) if "notify" in data else NotifyConfig()
     teams = None
     if "teams" in data:
         table = data["teams"]
@@ -326,8 +342,36 @@ def parse_config(data: dict[str, Any]) -> AppConfig:
         teams = TeamsConfig(**ids)
     return AppConfig(
         mail=tuple(accounts), briefing=briefing, extra_self_addresses=tuple(extra), calendar=calendar, rules=rules,
-        ui_base_path=base_path, teams=teams, planner=planner, deadlines=deadlines, backup=backup,
+        ui_base_path=base_path, teams=teams, planner=planner, deadlines=deadlines, backup=backup, notify=notify,
     )
+
+
+def _parse_notify(table: Any) -> NotifyConfig:
+    """`[notify]` を読む。quiet = "22:00-06:30"（"" で静かな時間なし）、detail、event_lead_minutes、link。"""
+    if not isinstance(table, dict):
+        raise ConfigError("[notify] は表にしてください")
+    quiet_value = table.get("quiet", "22:00-06:30")
+    if not isinstance(quiet_value, str):
+        raise ConfigError("[notify]: `quiet` は \"22:00-06:30\" の形の文字列")
+    quiet = None
+    if quiet_value:
+        m = QUIET_RE.match(quiet_value)
+        if not m:
+            raise ConfigError("[notify]: `quiet` は \"22:00-06:30\" の形（24 時間制、日をまたいでよい）")
+        h1, m1, h2, m2 = (int(g) for g in m.groups())
+        if (h1, m1) == (h2, m2):
+            raise ConfigError("[notify]: `quiet` の始めと終わりが同じです")
+        quiet = ((h1, m1), (h2, m2))
+    detail = table.get("detail", "title")
+    if detail not in NOTIFY_DETAILS:
+        raise ConfigError(f"[notify]: `detail` は {' / '.join(NOTIFY_DETAILS)}")
+    lead = table.get("event_lead_minutes", 10)
+    if not isinstance(lead, int) or isinstance(lead, bool) or not 1 <= lead <= 120:
+        raise ConfigError("[notify]: `event_lead_minutes` は 1〜120 の整数")
+    link = table.get("link")
+    if link is not None and (not isinstance(link, str) or not link.startswith(("https://", "http://"))):
+        raise ConfigError("[notify]: `link` は http(s):// で始まる URL")
+    return NotifyConfig(quiet=quiet, detail=detail, event_lead_minutes=lead, link=link)
 
 
 def load_config(home: Path | None = None) -> AppConfig:

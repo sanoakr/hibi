@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import imaplib
+import json
 import smtplib
 import socket
 import ssl
@@ -12,6 +13,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from hibi import backup as backup_mod
+from hibi import tools
 from hibi import jobs
 from hibi.calendar import commands as calendar_commands
 from hibi.eval import commands as eval_commands
@@ -170,6 +172,28 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+EXIT_NOTHING = 1  # --precheck：知らせる件が無い（Orca の precheck は 0 のときだけ bot を起こす）
+
+
+def cmd_attention(args: argparse.Namespace) -> int:
+    """いま知らせる件（design.md §9.1）。--precheck は件数だけを出し、件があれば 0、無ければ 1 で終わる。"""
+    result = tools.attention(hibi_home(), datetime.now().astimezone())
+    if args.precheck:
+        print(f"{result['count']} 件")
+        return EXIT_OK if result["count"] else EXIT_NOTHING
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return EXIT_OK
+    if result["quiet"]:
+        print("静かな時間です（知らせる件は返しません）")
+    for item in result["items"]:
+        when = item["when"][11:16] if item.get("when") and "T" in item["when"] else ""
+        print(f"[{item['label']}] {when} {item.get('title', '')}".rstrip())
+    if not result["items"] and not result["quiet"]:
+        print("いま知らせる件はありません")
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hibi", description="メール・カレンダー・kioku から日々のタスクと予定をまとめる")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -204,6 +228,11 @@ def build_parser() -> argparse.ArgumentParser:
     demo_serve.add_argument("--home", help="keep the demo data in this new or empty directory (default: a temporary one)")
     for p in (demo_build, demo_serve):
         p.set_defaults(func=cmd_demo)
+
+    attention = sub.add_parser("attention", help="いま知らせる件（Orca の bot が Slack に送る。hibi 自身は送らない）")
+    attention.add_argument("--json", action="store_true", help="JSON で出す")
+    attention.add_argument("--precheck", action="store_true", help="件数だけを出し、件があれば 0、無ければ 1 で終わる")
+    attention.set_defaults(func=cmd_attention)
 
     health = sub.add_parser("health", help="毎日の点検（IMAP・SMTP・カレンダー・証明書）。失敗は自分宛てに知らせる")
     health.add_argument("--status", action="store_true", help="直近の点検の結果と、連続の成功日数を出す")

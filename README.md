@@ -236,6 +236,19 @@ The server (`hibi serve`, 127.0.0.1:8840) serves the Web UI under `/ui` (today, 
 | `hibi_calendar_list`, `hibi_calendar_free` | Events and free time |
 | `hibi_calendar_propose` | Put an event on the proposal calendar |
 | `hibi_calendar_create` | Write to the main calendar (two-step confirmation) |
+| `hibi_attention`, `hibi_attention_ack`, `hibi_attention_lookup` | What to tell the owner now, record what was sent, find the tasks behind a sent post |
+
+### Notifications
+
+hibi decides what is worth telling the owner now (an event starting within 10 minutes, overdue or due-now tasks once a day, failed daily checks) but never sends anything itself. A bot on the same server (an Orca bot posting to the owner's own Slack workspace) runs `hibi attention --precheck` every few minutes, which exits 0 only when there is something new, reads the items with `hibi_attention`, posts them and records them with `hibi_attention_ack`. Items carry titles and times only, never mail bodies, addresses or coordinates. Nothing is returned during quiet hours. Settings go in `[notify]` of `accounts.toml`:
+
+```toml
+[notify]
+quiet = "22:00-06:30"        # "" for no quiet hours
+detail = "title"             # "count" to leave titles out
+event_lead_minutes = 10
+link = "https://<host>/hibi/ui/today"
+```
 
 `hibi_message_get` does not return full bodies by default because tool results end up in kioku through the Claude Code conversation log.
 
@@ -266,6 +279,7 @@ cp recurring.example.toml ~/.hibi/recurring.toml # recurring task templates (RRU
 uv run hibi calendar plan                        # preview work blocks (--apply writes them)
 uv run hibi calendar writes                      # calendar write log
 uv run hibi calendar undo <id>                   # undo a write to the main calendar
+uv run hibi attention                            # what to tell now (--json; --precheck prints the count and exits 1 when empty)
 ```
 
 Google Calendar is accessed with a service account, which reads only the calendars shared with it. See [docs/google-calendar-setup.md](docs/google-calendar-setup.md).
