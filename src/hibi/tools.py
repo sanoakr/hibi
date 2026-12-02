@@ -14,11 +14,12 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
+from hibi import attention as attention_mod
 from hibi import kioku
 from hibi.brief import _parse_when, _sections, build_briefing, render_text
 from hibi.calendar.collect import PROPOSAL_META_KEY
 from hibi.calendar.gcal import GoogleCalendar, WriteNotAllowed, append_write_log, session_from_secret
-from hibi.config import load_config
+from hibi.config import ACCOUNTS_FILE_NAME, NotifyConfig, load_config
 from hibi.extract import message_key
 from hibi.store import Store
 from hibi.tasks.commands import parse_due
@@ -174,6 +175,30 @@ def free_slots(home: Path, now: datetime, start: date, end: date, min_minutes: i
                 slots.append({"start": cursor.isoformat(), "end": limit.isoformat()})
         day += timedelta(days=1)
     return {"min_minutes": min_minutes, "work_hours": f"{work_start}:00-{work_end}:00", "count": len(slots), "slots": slots}
+
+
+# --- 知らせ（design.md §9.1）
+def notify_config(home: Path) -> NotifyConfig:
+    """`[notify]` の設定。accounts.toml が無ければ既定値（試験とデモのため）。"""
+    if not (home / ACCOUNTS_FILE_NAME).exists():
+        return NotifyConfig()
+    return load_config(home).notify
+
+
+def attention(home: Path, now: datetime) -> dict[str, Any]:
+    """いま知らせる件（まだ送っていないもの）。送ったら attention_ack で記録する。"""
+    notify = notify_config(home)
+    items = attention_mod.pending(home, now, notify)
+    return {"count": len(items), "quiet": attention_mod.in_quiet(now, notify.quiet), "link": notify.link,
+            "items": [i.to_dict(notify.detail) for i in items]}
+
+
+def attention_ack(home: Path, now: datetime, keys: list[str], ref: str | None = None, channel: str = "slack") -> dict[str, Any]:
+    return attention_mod.ack(home, now, keys, ref, channel)
+
+
+def attention_lookup(home: Path, ref: str) -> dict[str, Any]:
+    return attention_mod.lookup(home, ref)
 
 
 # --- 書く（タスク）

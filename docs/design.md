@@ -670,6 +670,9 @@ Slack で本人が投稿に ✅ を付けると、Mentor が ref からタスク
 | MCP `hibi_attention` / `hibi_attention_ack` / `hibi_attention_lookup` | Mentor が読む・送った記録を残す・投稿からタスクを引く |
 | MCP `hibi_today` | いまの場所（名前と時刻）を足す |
 
+**導入済み（2026-12-02）**：場所を使わない 4 種類（`event_soon`・`task_now`・`new_urgent`・`health`）と、`hibi attention`・MCP の 3 つ・`notify-log.jsonl`（バックアップに入れる）・`[notify]` の設定（`src/hibi/attention.py`）。
+`new_urgent` は `task_now` と同じ鍵（`task_now:<id>:<日付>`）で、作られて 24 時間以内のものを呼び分けるだけ（同じタスクを二度知らせない）。`leave_soon`・`arrived`・`hibi_today` の場所は §5.4 と一緒に足す。
+
 **朝と夕の要約**：朝 7:00 に、Mentor が `hibi_today` から要点を `#mentor-daily` に投稿する。ブリーフィングのメールも 7:00 に移し、両方に送る（2026-12-02、本人の判断）。夕方 17:30 は、済んでいないタスクと明日の予定。
 
 ## 10. kioku との連携

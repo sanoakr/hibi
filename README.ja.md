@@ -236,6 +236,19 @@ sequenceDiagram
 | `hibi_calendar_list`、`hibi_calendar_free` | 予定と空き時間 |
 | `hibi_calendar_propose` | 提案用のカレンダーに予定を置く |
 | `hibi_calendar_create` | 本カレンダーに書く（二段の確認） |
+| `hibi_attention`・`hibi_attention_ack`・`hibi_attention_lookup` | いま知らせる件、送った記録、送った投稿からタスクを引く |
+
+### 知らせ
+
+hibi は、いま本人に知らせる件（10 分以内に始まる予定、期限切れと今すぐのタスクを 1 日 1 回、毎日の点検の失敗）を決めるだけで、自分では何も送りません。同じサーバーの bot（本人だけの Slack ワークスペースに投稿する Orca の bot）が、数分ごとに `hibi attention --precheck`（新しい件があるときだけ 0 で終わる）を動かし、`hibi_attention` で件を読んで投稿し、`hibi_attention_ack` で送った記録を残します。件に入るのは題と時刻だけで、メールの本文・アドレス・座標は入りません。静かな時間は何も返しません。設定は `accounts.toml` の `[notify]` に書きます:
+
+```toml
+[notify]
+quiet = "22:00-06:30"        # "" で静かな時間なし
+detail = "title"             # "count" で題を出さない
+event_lead_minutes = 10
+link = "https://<host>/hibi/ui/today"
+```
 
 `hibi_message_get` が既定で全文を返さないのは、ツールの結果が Claude Code の会話ログを通って kioku に残るためです。
 
@@ -266,6 +279,7 @@ cp recurring.example.toml ~/.hibi/recurring.toml # 周期タスクのひな形�
 uv run hibi calendar plan                        # 作業の枠の下見（--apply で書く）
 uv run hibi calendar writes                      # カレンダーへの書き込みの記録
 uv run hibi calendar undo <id>                   # 本カレンダーへの書き込みを取り消す
+uv run hibi attention                            # いま知らせる件（--json。--precheck は件数を出し、無ければ 1 で終わる）
 ```
 
 Google カレンダーはサービスアカウントで使い、それに共有したカレンダーだけを読みます。準備の手順は [docs/google-calendar-setup.md](docs/google-calendar-setup.md) にあります。

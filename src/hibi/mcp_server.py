@@ -42,6 +42,29 @@ def build_mcp(home: Path, now_fn: Callable[[], datetime] | None = None,
         return await run_in_threadpool(tools.today, home, now())
 
     @mcp.tool(annotations=READ_ONLY)
+    async def hibi_attention() -> dict:
+        """いま知らせる件（まだ送っていないもの）。予定の直前・期限切れや今すぐのタスク・新しい急ぎのタスク・点検の失敗。
+
+        静かな時間（既定 22:00〜6:30）は空を返す。各件の key を、送ったあと hibi_attention_ack に渡す。
+        中身は種類・時刻・題（設定によっては題なし）・タスクの id だけで、メールの本文やアドレスは入らない。
+        """
+        return await run_in_threadpool(tools.attention, home, now())
+
+    @mcp.tool(annotations=WRITE_OWN)
+    async def hibi_attention_ack(keys: list[str], ref: str | None = None, channel: str = "slack") -> dict:
+        """知らせを送った記録を残す（記録した key は hibi_attention がもう返さない）。
+
+        keys は hibi_attention が返した key のまま。ref は送った投稿の参照（Slack の投稿の ref など）で、
+        あとで hibi_attention_lookup(ref) から、その投稿のタスクを引ける。
+        """
+        return await run_in_threadpool(tools.attention_ack, home, now(), keys, ref, channel)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def hibi_attention_lookup(ref: str) -> dict:
+        """送った投稿の ref から、知らせた key とタスクの id を引く（本人が ✅ を付けた投稿のタスクを済みにするときに使う）。"""
+        return await run_in_threadpool(tools.attention_lookup, home, ref)
+
+    @mcp.tool(annotations=READ_ONLY)
     async def hibi_tasks(status: str = "open", kind: str | None = None, urgency: str | None = None,
                          source: str | None = None, limit: int = 50) -> dict:
         """タスクの一覧（緊急度・重要度・期限の順）。

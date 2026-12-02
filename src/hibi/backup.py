@@ -22,6 +22,7 @@ CANONICAL_FILES = (
     "accounts.toml",
     "ui-users",
     "health.jsonl",
+    "notify-log.jsonl",
 )
 ARCHIVE_PREFIX = "hibi-backup-"
 ARCHIVE_SUFFIX = ".tar.gz"

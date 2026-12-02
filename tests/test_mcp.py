@@ -166,7 +166,8 @@ def test_mcp_endpoint_requires_bearer_and_lists_tools(tmp_path: Path) -> None:
         assert ok.status_code == 200
         names = {t["name"] for t in ok.json()["result"]["tools"]}
         assert names == {"hibi_today", "hibi_tasks", "hibi_task_add", "hibi_task_update", "hibi_message_get",
-                         "hibi_calendar_list", "hibi_calendar_free", "hibi_calendar_propose", "hibi_calendar_create"}
+                         "hibi_calendar_list", "hibi_calendar_free", "hibi_calendar_propose", "hibi_calendar_create",
+                         "hibi_attention", "hibi_attention_ack", "hibi_attention_lookup"}
         called = _rpc(client, "tools/call", {"name": "hibi_task_add", "arguments": {"title": "MCP から足す", "due": "+1"}})
         assert called.status_code == 200 and "MCP から足す" in called.text
         assert any(t.title == "MCP から足す" for t in TaskLog(tmp_path).tasks().values())
