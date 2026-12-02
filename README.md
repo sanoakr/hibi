@@ -208,13 +208,13 @@ sequenceDiagram
 | `org.hibi.collect` | every 15 minutes | Collect, classify, extract, auto-complete, purge bodies, collect events, work blocks |
 | `org.hibi.backup` | daily 6:05 | Backs up the canonical files (task/calendar-write logs, config; not secrets or the cache) to `[backup] dest` (default `~/.hibi/backups`), keeping `keep` generations. `hibi backup --list` / `--restore FILE --to EMPTY_DIR` |
 | `org.hibi.health` | daily 6:15 | Health check (IMAP, SMTP without sending, calendars, certificate expiry). Notifies the owner on failure or warning |
-| `org.hibi.brief` | daily 6:30 (6:45 if not delivered) | Sends the morning briefing to the owner. Does nothing if already sent today |
+| `org.hibi.brief` | daily 7:00 (7:15 if not delivered) | Sends the morning briefing to the owner. Does nothing if already sent today |
 
 ## Usage
 
 ### Briefing
 
-Every morning at 6:30 an HTML and plain-text mail goes to the owner: today's events, overdue and due-now tasks, this week's tasks, recurring tasks, next steps of long-term tasks, waiting tasks, new tasks and new mail.
+Every morning at 7:00 an HTML and plain-text mail goes to the owner: today's events, overdue and due-now tasks, this week's tasks, recurring tasks, next steps of long-term tasks, waiting tasks, new tasks and new mail.
 Tasks made from mail show the sender and subject.
 
 When the secret `kioku-token` exists, the briefing also shows the previous day's work with AI agents, read from kioku's `GET /v1/daily`: what was done (one line per theme), items waiting on the owner, decisions worth checking (marked when kioku flags a possible conflict), and how many open items have piled up. The today page shows the last three days. Issue the token on the kioku host with `kioku token create hibi --scope read,correct --out ~/.hibi/secrets/kioku-token`; it can only read digests (and, later, send corrections), not use kioku's MCP or write notes. hibi talks to `http://127.0.0.1:8830` by default (`HIBI_KIOKU_URL` to change it). If kioku cannot be reached, the briefing still goes out with a one-line note.
