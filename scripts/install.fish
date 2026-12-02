@@ -4,7 +4,7 @@
 #   fish scripts/install.fish                  # uv sync のあと、launchd/*.plist.in を ~/Library/LaunchAgents に書き出して登録する
 #   fish scripts/install.fish --render DIR     # plist を DIR に書き出すだけ（確認用。何も入れない）
 #
-# ジョブ: backup（毎日 6:05 の正本のバックアップ）、health（毎日 6:15 の点検）、collect（15 分ごとの取り込み）、brief（毎朝 6:30、届かなければ 6:45 に再送）、server（Web UI、常駐）
+# ジョブ: backup（毎日 6:05 の正本のバックアップ）、health（毎日 6:15 の点検）、collect（15 分ごとの取り込み）、brief（毎朝 7:00、届かなければ 7:15 に再送）、server（Web UI、常駐）
 
 set -l repo (path resolve (status dirname)/..)
 set -l jobs backup health collect brief server

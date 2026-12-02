@@ -23,15 +23,15 @@
 	<array>
 		<dict>
 			<key>Hour</key>
-			<integer>6</integer>
+			<integer>7</integer>
 			<key>Minute</key>
-			<integer>30</integer>
+			<integer>0</integer>
 		</dict>
 		<dict>
 			<key>Hour</key>
-			<integer>6</integer>
+			<integer>7</integer>
 			<key>Minute</key>
-			<integer>45</integer>
+			<integer>15</integer>
 		</dict>
 	</array>
 	<key>ProcessType</key>
