@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import hmac
+import json
 import secrets
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -14,7 +15,7 @@ from typing import Any
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
@@ -23,6 +24,8 @@ from hibi import kioku
 from hibi.brief import URGENCY_COLORS, ai_day_title, build_briefing, day_label, group_tasks, relative_day
 from hibi.calendar.collect import PROPOSAL_META_KEY
 from hibi.health import read_history
+from hibi.places import BODY_MAX_BYTES, PlacesError, load_places, location_token
+from hibi.places import record as record_place
 from hibi.secrets import SecretError, read_secret, write_secret
 from hibi.store import Store
 from hibi.tasks.commands import parse_due, task_stats
@@ -45,6 +48,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from .auth import (
     COOKIE_MAX_AGE,
     COOKIE_NAME,
+    LOCATION_PATH,
     MCP_TOKEN_SECRET,
     TS_LOGIN_HEADER,
     UI_TOKEN_SECRET,
@@ -120,7 +124,7 @@ def mcp_token(home: Path) -> str:
 
 
 def build_app(home: Path, token: str | None = None, allowed_users: set[str] | None = None, now_fn=None, base_path: str = "",  # type: ignore[no-untyped-def]
-              mcp_server=None, mcp_bearer: str | None = None) -> Starlette:
+              mcp_server=None, mcp_bearer: str | None = None, location_bearer: str | None = None) -> Starlette:
     templates = Jinja2Templates(directory=PACKAGE_DIR / "templates")
     # AI との作業の訂正のボタンの名前と説明（_ai_item.html）
     templates.env.globals.update(labels=kioku.CORRECTIONS, help=kioku.CORRECTION_HELP)
@@ -326,6 +330,32 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
         return render(request, "health.html", runs=runs, last_ok=last_ok, counts=counts, extractions=extractions,
                       history=list(reversed(history)), stats=stats, now=now)
 
+    async def location(request: Request) -> Response:
+        """場所の出入りを受ける（§5.4 の送り方 A）。中身の検査は places.record。座標は受けない。"""
+        body = await request.body()
+        if len(body) > BODY_MAX_BYTES:
+            return JSONResponse({"error": "本文は 1 KB まで"}, status_code=413)
+        try:
+            payload = json.loads(body or b"null")
+        except ValueError:
+            return JSONResponse({"error": "JSON として読めません"}, status_code=400)
+
+        def save() -> dict[str, Any]:
+            cfg = load_places(home)
+            store = Store.open(home)
+            try:
+                return record_place(store, cfg, payload, now_fn())
+            finally:
+                store.close()
+
+        try:
+            result = await run_in_threadpool(save)
+        except PlacesError:
+            return JSONResponse({"error": "places.toml が読めません（hibi の点検を見てください）"}, status_code=500)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse(result)
+
     ui = Starlette(
         routes=[
             Route("/", root),
@@ -347,10 +377,12 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
             transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
         )
         app.add_route("/", root)
+        app.add_route(LOCATION_PATH, location, methods=["POST"])
         app.mount("/ui", ui)
         app.add_middleware(BearerGuard, token=mcp_bearer or mcp_token(home))
     else:
-        app = Starlette(routes=[Route("/", root), Mount("/ui", ui)])
+        app = Starlette(routes=[Route("/", root), Route(LOCATION_PATH, location, methods=["POST"]), Mount("/ui", ui)])
+    app.add_middleware(BearerGuard, token=location_bearer or location_token(home), prefix=LOCATION_PATH)
     app.add_middleware(UiAuth, token=token, allowed_users=users, base_path=base)
     app.add_middleware(StripPrefix, prefix=base)  # 一番外側：接頭辞つきのパスも、ないパスも同じに扱う
     return app

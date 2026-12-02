@@ -250,6 +250,15 @@ event_lead_minutes = 10
 link = "https://<host>/hibi/ui/today"
 ```
 
+#### Places
+
+An iOS Shortcuts automation ("Arrive" / "Leave" for each place) posts `{"event": "arrive" | "leave", "place": "<name>"}` to `POST /api/location` with a separate Bearer token (`uv run hibi location token`). The phone needs Tailscale (on demand). hibi keeps only place names and times (30 days), never coordinates. With the places in `~/.hibi/places.toml` (see `places.example.toml`), two more items appear:
+
+- `leave_soon`: an event whose location (or title) matches another place than the current one. The departure time is start − travel time − 10 minutes, and the item appears 15 minutes before it. The 10-minute event item is then skipped for that event.
+- `arrived`: within 30 minutes of arriving, with the rest of today's events at that place.
+
+`hibi_today` also returns the current place (`at`, `moving`, or `unknown` after 12 hours without news).
+
 `hibi_message_get` does not return full bodies by default because tool results end up in kioku through the Claude Code conversation log.
 
 ## Setup
@@ -280,6 +289,8 @@ uv run hibi calendar plan                        # preview work blocks (--apply 
 uv run hibi calendar writes                      # calendar write log
 uv run hibi calendar undo <id>                   # undo a write to the main calendar
 uv run hibi attention                            # what to tell now (--json; --precheck prints the count and exits 1 when empty)
+cp places.example.toml ~/.hibi/places.toml       # places and travel times for leave reminders
+uv run hibi location status                      # current place (also: send arrive|leave <place>, token)
 ```
 
 Google Calendar is accessed with a service account, which reads only the calendars shared with it. See [docs/google-calendar-setup.md](docs/google-calendar-setup.md).

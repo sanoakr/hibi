@@ -15,6 +15,7 @@ from hibi.store import Store, now_iso
 
 PAST_DAYS = 7
 FUTURE_DAYS = 60
+LOCATION_MAX_CHARS = 200  # 予定の場所の欄（部屋番号やキャンパス名）。長い住所などは切る
 PROPOSAL_KEY = "proposal"
 PROPOSAL_META_KEY = "proposal_calendar_id"
 
@@ -38,6 +39,7 @@ def normalize_event(event: dict[str, Any]) -> dict[str, object] | None:
         "end": end_value,
         "all_day": int(all_day),
         "transparency": event.get("transparency"),
+        "location": (event.get("location") or "")[:LOCATION_MAX_CHARS] or None,
         "ical_uid": event.get("iCalUID"),
         "hibi_id": ((event.get("extendedProperties") or {}).get("private") or {}).get(HIBI_ID_KEY),
         "updated": event.get("updated"),

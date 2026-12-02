@@ -68,6 +68,10 @@ def cmd_collect(args: argparse.Namespace) -> int:
         bodies, headers = mail.purge()
         if bodies or headers:
             summary.append(f"消去 本文 {bodies}・ヘッダ {headers}")
+        from hibi.places import purge as purge_places
+
+        if dropped := purge_places(store, datetime.now().astimezone()):
+            summary.append(f"消去 場所の出入り {dropped}")
         if config.calendar is not None:
             from hibi.calendar.collect import collect_calendars
             from hibi.calendar.gcal import GoogleCalendar, session_from_secret

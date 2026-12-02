@@ -250,6 +250,15 @@ event_lead_minutes = 10
 link = "https://<host>/hibi/ui/today"
 ```
 
+#### 場所
+
+iOS のショートカットのオートメーション（場所ごとの「到着」「出発」）が、`POST /api/location` に `{"event": "arrive" | "leave", "place": "<名前>"}` を、別の Bearer トークン（`uv run hibi location token`）を付けて送ります。iPhone では Tailscale をオンデマンドでつないでおきます。hibi が持つのは場所の名前と時刻だけで（30 日）、座標は持ちません。`~/.hibi/places.toml`（`places.example.toml` を参照）に場所を書くと、次の 2 つが加わります:
+
+- `leave_soon`：予定の場所の欄（無ければ題）が、いまの場所と違う場所に当たる予定。出る時刻は 開始 − 移動時間 − 10 分 で、その 15 分前に出ます。その予定の 10 分前の知らせは出しません
+- `arrived`：着いてから 30 分のあいだ、その場所での今日の残りの予定を添えて出ます
+
+`hibi_today` は、いまの場所（`at`・`moving`、12 時間知らせが無ければ `unknown`）も返します。
+
 `hibi_message_get` が既定で全文を返さないのは、ツールの結果が Claude Code の会話ログを通って kioku に残るためです。
 
 ## 準備
@@ -280,6 +289,8 @@ uv run hibi calendar plan                        # 作業の枠の下見（--app
 uv run hibi calendar writes                      # カレンダーへの書き込みの記録
 uv run hibi calendar undo <id>                   # 本カレンダーへの書き込みを取り消す
 uv run hibi attention                            # いま知らせる件（--json。--precheck は件数を出し、無ければ 1 で終わる）
+cp places.example.toml ~/.hibi/places.toml       # 出る時刻の知らせに使う場所と移動時間
+uv run hibi location status                      # いまの場所（ほかに send arrive|leave <場所>、token）
 ```
 
 Google カレンダーはサービスアカウントで使い、それに共有したカレンダーだけを読みます。準備の手順は [docs/google-calendar-setup.md](docs/google-calendar-setup.md) にあります。

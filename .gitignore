@@ -11,3 +11,4 @@ CLAUDE.md
 
 # 個人の設定（~/.hibi/accounts.toml に置く。例は accounts.example.toml）
 /accounts.toml
+/places.toml

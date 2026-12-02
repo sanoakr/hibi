@@ -5,7 +5,7 @@ hibi は「いま知らせる件」を決めて返すだけで、自分では送
 
 - 中身は種類・時刻・題・リンクだけ。メールの本文・差出人のアドレス・座標は入れない
 - 静かな時間は何も返さない。予定の件は時間が過ぎれば消え、タスクと点検の件は日付つきの鍵なので明けてから出る
-- 場所を使う件（leave_soon・arrived）は、場所の入口（§5.4）と一緒に足す
+- 場所を使う件（leave_soon・arrived）は、いまの場所（places.py、§5.4）と予定の場所の欄から決める。場所は名前（label）だけを出す
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from hibi.brief import _parse_when
 from hibi.calendar.collect import PROPOSAL_META_KEY
 from hibi.config import NotifyConfig
 from hibi.health import read_history
+from hibi.places import PlacesConfig, PlacesError, arrivals_since, current, load_places, match_place
 from hibi.store import Store
 from hibi.tasks.log import TaskLog
 from hibi.tasks.model import Task, urgency
@@ -34,7 +35,13 @@ KEY_MAX_CHARS = 300
 REF_MAX_CHARS = 300
 CHANNEL_MAX_CHARS = 40
 KEY_RE = re.compile(r"^[a-z_]+:[^\s]+$")
+DEPART_BUFFER_MINUTES = 10  # 出る時刻 = 開始 − 移動時間 − この余裕
+LEAVE_LEAD_MINUTES = 15  # 出る時刻のこの分前に知らせる
+LEAVE_HORIZON_HOURS = 12  # 出る時刻を計算する予定の範囲（いまから）
+ARRIVED_WINDOW_MINUTES = 30  # 着いてからこの分のあいだだけ「着いた」を出す（静かな時間に着いた分は捨てる）
 KIND_LABELS = {
+    "leave_soon": "そろそろ出る",
+    "arrived": "着いた",
     "event_soon": "まもなく予定",
     "task_now": "急ぎのタスク",
     "new_urgent": "新しい急ぎのタスク",
@@ -52,12 +59,20 @@ class Item:
     title: str
     when: str | None = None
     task_id: str | None = None
+    note: str | None = None  # 題を含まない補足（出る時刻・場所の名前など）。detail = "count" でも出す
+    events: tuple[str, ...] = ()  # 「着いた」に添える、その場所での今日の残りの予定（"10:45 4年セミナー"）
 
     def to_dict(self, detail: str) -> dict[str, Any]:
         out: dict[str, Any] = {"key": self.key, "kind": self.kind, "label": KIND_LABELS.get(self.kind, self.kind),
                                "level": self.level, "when": self.when}
         if detail == "title":
             out["title"] = self.title
+            if self.events:
+                out["events"] = list(self.events)
+        elif self.events:
+            out["event_count"] = len(self.events)
+        if self.note:
+            out["note"] = self.note
         if self.task_id:
             out["task_id"] = self.task_id
         return out
@@ -74,24 +89,67 @@ def in_quiet(now: datetime, quiet: tuple[tuple[int, int], tuple[int, int]] | Non
     return t >= start or t < end
 
 
-def events_soon(store: Store, now: datetime, lead_minutes: int) -> list[Item]:
-    """開始が lead_minutes 分以内の予定（終日・「空き」・提案用・取り消しを除く）。"""
-    tz = now.tzinfo
+def _upcoming(store: Store, now: datetime, until: datetime) -> list[Any]:
+    """いまから until までに始まる予定（終日・「空き」・提案用・取り消しを除く）。"""
     proposal = store.get_meta(PROPOSAL_META_KEY) or ""
     rows = store.conn.execute(
-        "SELECT calendar_id, event_id, summary, start FROM calendar_events WHERE all_day = 0 "
+        "SELECT calendar_id, event_id, summary, start, location FROM calendar_events WHERE all_day = 0 "
         "AND COALESCE(transparency, '') != 'transparent' AND COALESCE(status, '') != 'cancelled' AND calendar_id != ? "
         "AND start < ? AND end > ?",
-        (proposal, (now + timedelta(days=1)).isoformat(), (now - timedelta(days=1)).isoformat()),
+        (proposal, (until + timedelta(days=1)).isoformat(), (now - timedelta(days=1)).isoformat()),
     ).fetchall()
-    limit = now + timedelta(minutes=lead_minutes)
-    items = []
+    out = []
     for r in rows:
-        start, _ = _parse_when(r["start"], tz)
-        if now < start <= limit:
-            items.append(Item(key=f"event_soon:{r['calendar_id']}:{r['event_id']}:{start.isoformat()}", kind="event_soon",
-                              level=URGENT, title=r["summary"] or "（無題の予定）", when=start.isoformat()))
+        start, _ = _parse_when(r["start"], now.tzinfo)
+        if now < start <= until:
+            out.append((r, start))
+    return sorted(out, key=lambda x: x[1])
+
+
+def leave_soon(store: Store, places: PlacesConfig, now: datetime) -> list[Item]:
+    """予定の場所がいまの場所と違い、出る時刻（開始 − 移動時間 − 10 分）の 15 分前を過ぎた予定（開始までは出す）。"""
+    here = current(store, places, now)
+    if here["status"] != "at":
+        return []
+    items = []
+    for r, start in _upcoming(store, now, now + timedelta(hours=LEAVE_HORIZON_HOURS)):
+        dest = match_place(places, r["location"], r["summary"])
+        if dest is None or dest.name == here["place"]:
+            continue
+        minutes = places.travel_minutes(here["place"], dest.name)
+        if minutes is None:
+            continue
+        depart = start - timedelta(minutes=minutes + DEPART_BUFFER_MINUTES)
+        if now < depart - timedelta(minutes=LEAVE_LEAD_MINUTES):
+            continue
+        late = "（過ぎています）" if now >= depart else ""
+        note = f"{depart:%H:%M} に出る{late}。{here['label']}→{dest.label} {minutes} 分、{start:%H:%M} 開始"
+        items.append(Item(key=f"leave:{r['calendar_id']}:{r['event_id']}:{start.isoformat()}", kind="leave_soon", level=URGENT,
+                          title=r["summary"] or "（無題の予定）", when=start.isoformat(), note=note))
     return items
+
+
+def arrived(store: Store, places: PlacesConfig, now: datetime) -> list[Item]:
+    """着いた場所と、そこでの今日の残りの予定（着いてから 30 分のあいだ）。"""
+    items = []
+    end_of_day = datetime.combine(now.date(), time(23, 59), tzinfo=now.tzinfo)
+    for a in arrivals_since(store, now - timedelta(minutes=ARRIVED_WINDOW_MINUTES), now):
+        place = places.get(a["place"])
+        if place is None:
+            continue
+        rest = tuple(f"{start:%H:%M} {r['summary'] or '（無題の予定）'}" for r, start in _upcoming(store, now, end_of_day)
+                     if (m := match_place(places, r["location"], r["summary"])) is not None and m.name == place.name)
+        note = f"{place.label}に着いた。ここでの今日の残りの予定 {len(rest)} 件"
+        items.append(Item(key=f"arrived:{place.name}:{a['at']}", kind="arrived", level=NORMAL, title=place.label,
+                          when=a["at"], note=note, events=rest))
+    return items
+
+
+def events_soon(store: Store, now: datetime, lead_minutes: int) -> list[Item]:
+    """開始が lead_minutes 分以内の予定（終日・「空き」・提案用・取り消しを除く）。"""
+    return [Item(key=f"event_soon:{r['calendar_id']}:{r['event_id']}:{start.isoformat()}", kind="event_soon", level=URGENT,
+                 title=r["summary"] or "（無題の予定）", when=start.isoformat())
+            for r, start in _upcoming(store, now, now + timedelta(minutes=lead_minutes))]
 
 
 def urgent_tasks(tasks: dict[str, Task], now: datetime) -> list[Item]:
@@ -152,9 +210,31 @@ def pending(home: Path, now: datetime, notify: NotifyConfig) -> list[Item]:
         store.close()
     items += urgent_tasks(TaskLog(home).tasks(), now)
     items += health_alerts(home, now)
+    items += _place_items(home, now)
     done = sent_keys(home)
-    fresh = [i for i in items if i.key not in done]
+    # 出る時刻を知らせた予定は、10 分前の知らせを出さない（同じ予定で二度鳴らさない）
+    fresh = [i for i in items if i.key not in done and not (i.kind == "event_soon" and leave_key(i.key) in done)]
     return sorted(fresh, key=lambda i: (i.level != URGENT, i.when or "~", i.key))
+
+
+def leave_key(event_soon_key: str) -> str:
+    """event_soon の鍵に対応する leave_soon の鍵（同じ予定・同じ開始）。"""
+    return "leave:" + event_soon_key.split(":", 1)[1]
+
+
+def _place_items(home: Path, now: datetime) -> list[Item]:
+    """場所を使う件。places.toml が無ければ出さない。壊れていても他の知らせは止めない（点検で見つける）。"""
+    try:
+        places = load_places(home)
+    except PlacesError:
+        return []
+    if not places.places:
+        return []
+    store = Store.open(home)
+    try:
+        return leave_soon(store, places, now) + arrived(store, places, now)
+    finally:
+        store.close()
 
 
 def ack(home: Path, now: datetime, keys: list[str], ref: str | None = None, channel: str = "slack") -> dict[str, Any]:

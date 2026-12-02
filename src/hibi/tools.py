@@ -16,11 +16,13 @@ from typing import Any
 
 from hibi import attention as attention_mod
 from hibi import kioku
+from hibi import places as places_mod
 from hibi.brief import _parse_when, _sections, build_briefing, render_text
 from hibi.calendar.collect import PROPOSAL_META_KEY
 from hibi.calendar.gcal import GoogleCalendar, WriteNotAllowed, append_write_log, session_from_secret
 from hibi.config import ACCOUNTS_FILE_NAME, NotifyConfig, load_config
 from hibi.extract import message_key
+from hibi.places import PlacesError, load_places
 from hibi.store import Store
 from hibi.tasks.commands import parse_due
 from hibi.tasks.log import TaskLog, new_task_id
@@ -72,7 +74,23 @@ def today(home: Path, now: datetime) -> dict[str, Any]:
     sections = [
         {"title": title, "lines": [line if isinstance(line, str) else line[0] for line in lines]} for title, lines in _sections(b)
     ]
-    return {"subject": b.subject, "since": b.since.isoformat(), "sections": sections, "text": render_text(b)}
+    return {"subject": b.subject, "since": b.since.isoformat(), "sections": sections, "text": render_text(b),
+            "place": current_place(home, now)}
+
+
+def current_place(home: Path, now: datetime) -> dict[str, Any] | None:
+    """いまの場所（名前と時刻だけ。座標は返さない）。places.toml が無いか読めなければ None。"""
+    try:
+        cfg = load_places(home)
+    except PlacesError:
+        return None
+    if not cfg.places:
+        return None
+    store = Store.open(home)
+    try:
+        return places_mod.current(store, cfg, now)
+    finally:
+        store.close()
 
 
 def list_tasks(home: Path, now: datetime, status: str = "open", kind: str | None = None, urgency_level: str | None = None,

@@ -20,6 +20,7 @@ CANONICAL_FILES = (
     "recurring.toml",
     "alerts.toml",
     "accounts.toml",
+    "places.toml",
     "ui-users",
     "health.jsonl",
     "notify-log.jsonl",
