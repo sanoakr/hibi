@@ -177,7 +177,23 @@ def run_checks(config: AppConfig, home: Path) -> HealthReport:
     if collect is not None:
         report.checks.append(collect)
     report.checks.append(check_backup(config, home))
+    places = check_places(home)
+    if places is not None:
+        report.checks.append(places)
     return report
+
+
+def check_places(home: Path) -> CheckResult | None:
+    """places.toml が読めるか（壊れていると出る時刻・着いたの知らせが黙って止まるので）。無ければ点検しない。"""
+    from hibi.places import PLACES_FILE_NAME, PlacesError, load_places
+
+    if not (home / PLACES_FILE_NAME).exists():
+        return None
+    try:
+        cfg = load_places(home)
+    except PlacesError as exc:
+        return CheckResult("places", False, str(exc)[:200])
+    return CheckResult("places", True, f"場所 {len(cfg.places)}・移動時間 {len(cfg.travel)}")
 
 
 def check_backup(config: AppConfig, home: Path) -> CheckResult:

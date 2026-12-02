@@ -189,8 +189,43 @@ def cmd_attention(args: argparse.Namespace) -> int:
     for item in result["items"]:
         when = item["when"][11:16] if item.get("when") and "T" in item["when"] else ""
         print(f"[{item['label']}] {when} {item.get('title', '')}".rstrip())
+        if item.get("note"):
+            print(f"    {item['note']}")
     if not result["items"] and not result["quiet"]:
         print("いま知らせる件はありません")
+    return EXIT_OK
+
+
+def cmd_location(args: argparse.Namespace) -> int:
+    """場所（design.md §5.4）。status：いまの場所、send：手で出入りを記録する（試験用）、token：ショートカット用のトークン。"""
+    from hibi import places
+    from hibi.store import Store
+
+    home = hibi_home()
+    now = datetime.now().astimezone()
+    if args.location_command == "token":
+        # 本人がショートカットに貼るために出す（画面にだけ出し、ログやノートに写さない）
+        print(places.location_token(home))
+        return EXIT_OK
+    cfg = places.load_places(home)
+    if not cfg.places:
+        print(f"{home / places.PLACES_FILE_NAME} がありません（場所を使う知らせは出ません）", file=sys.stderr)
+        return EXIT_NOTHING
+    store = Store.open(home)
+    try:
+        if args.location_command == "send":
+            result = places.record(store, cfg, {"event": args.event, "place": args.place}, now, via="cli")
+            print(f"{result['at'][11:16]} {cfg.get(args.place).label}（{args.event}）を記録しました")  # type: ignore[union-attr]
+            return EXIT_OK
+        here = places.current(store, cfg, now)
+    finally:
+        store.close()
+    if here["status"] == "unknown":
+        print("いまの場所：不明（12 時間以内の知らせが無い）")
+    elif here["status"] == "at":
+        print(f"いまの場所：{here['label']}（{here['since'][11:16]} に着いた）")
+    else:
+        print(f"いまの場所：移動中（{here['since'][11:16]} に{here['label']}を出た）")
     return EXIT_OK
 
 
@@ -234,6 +269,15 @@ def build_parser() -> argparse.ArgumentParser:
     attention.add_argument("--precheck", action="store_true", help="件数だけを出し、件があれば 0、無ければ 1 で終わる")
     attention.set_defaults(func=cmd_attention)
 
+    location = sub.add_parser("location", help="場所（iPhone のショートカットから届く出入り）。座標は扱わない")
+    location_sub = location.add_subparsers(dest="location_command", required=True)
+    location_sub.add_parser("status", help="いまの場所")
+    loc_send = location_sub.add_parser("send", help="出入りを手で記録する（試験用）")
+    loc_send.add_argument("event", choices=("arrive", "leave"))
+    loc_send.add_argument("place", help="places.toml の name（home・seta など）")
+    location_sub.add_parser("token", help="ショートカットに貼る Bearer トークンを出す（無ければ作る）")
+    location.set_defaults(func=cmd_location)
+
     health = sub.add_parser("health", help="毎日の点検（IMAP・SMTP・カレンダー・証明書）。失敗は自分宛てに知らせる")
     health.add_argument("--status", action="store_true", help="直近の点検の結果と、連続の成功日数を出す")
     health.add_argument("--no-notify", action="store_true", help="失敗しても知らせない（手で試すとき）")
@@ -259,6 +303,9 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_ERROR
     except CalendarError as exc:
         print(f"カレンダーの API のエラー: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    except ValueError as exc:  # 入力の誤り（場所の名前など）。places.PlacesError もここに入る
+        print(str(exc), file=sys.stderr)
         return EXIT_ERROR
 
 

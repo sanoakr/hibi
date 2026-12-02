@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS calendar_events (
     end TEXT NOT NULL,
     all_day INTEGER NOT NULL DEFAULT 0,
     transparency TEXT,
+    location TEXT,
     ical_uid TEXT,
     hibi_id TEXT,
     updated TEXT,
@@ -143,7 +144,20 @@ CREATE TABLE IF NOT EXISTS briefings (
     sent_at TEXT NOT NULL,
     message_id TEXT
 );
+
+-- 場所の出入り（§5.4）。iPhone のショートカットから届く。座標は持たない。30 日で消す
+CREATE TABLE IF NOT EXISTS place_events (
+    id INTEGER PRIMARY KEY,
+    at TEXT NOT NULL,
+    place TEXT NOT NULL,
+    event TEXT NOT NULL,
+    via TEXT NOT NULL,
+    received_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS place_events_at ON place_events (at);
 """
+# 後から足した列（表, 列, 型）。古い hibi.db には ALTER TABLE で足す
+ADDED_COLUMNS = (("calendar_events", "location", "TEXT"),)
 
 
 def now_iso() -> str:
@@ -189,6 +203,10 @@ class Store:
 
     def migrate(self) -> None:
         self.conn.executescript(SCHEMA)
+        for table, column, kind in ADDED_COLUMNS:
+            have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+            if column not in have:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self.conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
         self.conn.commit()
 

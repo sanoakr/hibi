@@ -1,0 +1,16 @@
+# 場所の定義と移動時間（~/.hibi/places.toml に写して使う。design.md §5.4）
+# Places and travel times (copy to ~/.hibi/places.toml). Names are what the iPhone Shortcut sends.
+
+[[places]]
+name = "home"          # ショートカットから送る名前 / name sent by the Shortcut
+label = "Home"         # 知らせに出す名前 / shown in notifications
+
+[[places]]
+name = "campus"
+label = "Main campus"
+match = ["Main campus"]          # 予定の場所の欄（無ければ題）に含まれていれば、この場所の予定 / words in an event's location (or title)
+match_re = ['^\d{1,2}-\d{3}']    # 同じく正規表現（「建物-部屋」の部屋番号など） / regular expressions, e.g. room numbers
+
+[travel]               # 分。無い組み合わせは出る時刻を計算しない / minutes; pairs not listed get no leave reminder
+"home>campus" = 30
+"campus>home" = 30

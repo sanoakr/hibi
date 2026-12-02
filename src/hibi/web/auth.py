@@ -21,7 +21,8 @@ COOKIE_NAME = "hibi_ui"
 COOKIE_MAX_AGE = 30 * 24 * 3600
 LOGIN_PATH = "/ui/login"
 PUBLIC_PREFIXES = ("/ui/login", "/ui/static/")
-BEARER_PREFIXES = ("/mcp",)  # Bearer トークンで守る（UiAuth は通す）
+LOCATION_PATH = "/api/location"  # iPhone のショートカットから場所の出入りを受ける（§5.4。location-token の Bearer）
+BEARER_PREFIXES = ("/mcp", LOCATION_PATH)  # Bearer トークンで守る（UiAuth は通し、CSRF の検査も当てない）
 MCP_TOKEN_SECRET = "mcp-token"
 CSRF_HEADER = "x-hibi-ui"
 TS_LOGIN_HEADER = "tailscale-user-login"
@@ -53,7 +54,7 @@ def load_ui_users(home: Path) -> set[str]:
 
 
 class BearerGuard:
-    """MCP のパスに Bearer トークンを要求する ASGI ミドルウェア。"""
+    """決まったパス（MCP、場所の受け口）に Bearer トークンを要求する ASGI ミドルウェア。"""
 
     def __init__(self, app: ASGIApp, token: str, prefix: str = "/mcp") -> None:
         self.app = app

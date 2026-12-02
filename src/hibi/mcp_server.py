@@ -38,7 +38,7 @@ def build_mcp(home: Path, now_fn: Callable[[], datetime] | None = None,
 
     @mcp.tool(annotations=READ_ONLY)
     async def hibi_today() -> dict:
-        """朝のブリーフィングと同じ中身（警告・今日と明日の予定・期限切れと今すぐのタスク・今週・周期・長期・待ち・新着・組織の通知）。"""
+        """朝のブリーフィングと同じ中身（警告・今日と明日の予定・期限切れと今すぐのタスク・今週・周期・長期・待ち・新着・組織の通知）と、いまの場所（place：名前と時刻だけ）。"""
         return await run_in_threadpool(tools.today, home, now())
 
     @mcp.tool(annotations=READ_ONLY)
