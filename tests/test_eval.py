@@ -168,3 +168,18 @@ def test_judge_reuses_gold(tmp_path: Path) -> None:
     judge_all(items, outputs, judge, tmp_path / "j.jsonl", ["me@example.jp"], "s", gold_cache={"e001": [{"kind": "todo"}]})
     assert judge.calls == []  # 正解は使い回し、抽出結果が空なので照らし合わせもしない
     assert read_jsonl(tmp_path / "j.jsonl")[0]["gold"] == [{"kind": "todo"}]
+
+
+def test_other_local_model_gets_its_own_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hibi.eval import commands
+    from hibi.llm import LOCAL_MODEL
+
+    assert commands._model_tag(LOCAL_MODEL) == ""  # 本番のモデルは今までどおりのファイル名
+    assert commands._model_tag("hf.co/ggml-org/Qwen4-35B-A3B-GGUF:Q8_0") == "-hf.co_ggml_org_qwen4_35b_a3b_gguf_q8_0"
+    assert commands._judge_file(tmp_path, "extract-v1", "qwen4:35b").name == "judge-qwen4_35b.jsonl"
+    # 比べる相手の出力を、モデルの名前で選ぶ
+    for name, model in (("extract-local.jsonl", LOCAL_MODEL), ("extract-local-qwen4_35b.jsonl", "qwen4:35b"),
+                        ("extract-claude.jsonl", commands.CLAUDE_EXTRACT_MODEL)):
+        (tmp_path / name).write_text(json.dumps({"eval_id": "e001", "model": model, "items": []}) + "\n", encoding="utf-8")
+    assert set(commands._pair(tmp_path, "extract-v1", "qwen4:35b")) == {"qwen4:35b", commands.CLAUDE_EXTRACT_MODEL}
+    assert set(commands._pair(tmp_path, "extract-v1")) == {LOCAL_MODEL, commands.CLAUDE_EXTRACT_MODEL}

@@ -342,7 +342,7 @@ uv run pytest
 ```
 
 試験は合成データだけを使い、ネットワークには出ません。
-`hibi eval extract --model claude` で Claude と比べるときは、環境変数 `HIBI_LITELLM_URL`（LiteLLM などのゲートウェイ）と、`~/.hibi/secrets/litellm` の鍵が要ります。
+`hibi eval extract --model claude` で Claude と比べるときは、環境変数 `HIBI_LITELLM_URL`（LiteLLM などのゲートウェイ）と、`~/.hibi/secrets/litellm` の鍵が要ります。本番以外のローカルモデルを試すときは、`extract`・`judge`・`report` に `--local-model <Ollama のモデル>` を付けます（出力は別のファイルに分かれます）。
 
 ## ライセンス
 
