@@ -342,7 +342,7 @@ uv run pytest
 ```
 
 Tests use synthetic data only and never touch the network.
-To compare with Claude using `hibi eval extract --model claude`, set the environment variable `HIBI_LITELLM_URL` (a LiteLLM-style gateway) and put a key in `~/.hibi/secrets/litellm`. To try another local model instead of the production one, pass `--local-model <ollama model>` to `extract`, `judge` and `report`; its outputs go to separate files.
+To compare with Claude using `hibi eval extract --model claude`, set the environment variable `HIBI_LITELLM_URL` (a LiteLLM-style gateway) and put a key in `~/.hibi/secrets/litellm`. To try another local model instead of the production one, pass `--local-model <ollama model>` to `extract`, `judge` and `report`; its outputs go to separate files. Add `--think <level>` (`low` … `max`) to all three to turn on the model's thinking (temperature 1.0, up to 32768 output tokens), and `--max-output <tokens>` to `extract` for models that always think.
 
 ## License
 
