@@ -23,6 +23,12 @@ TEMPERATURE = 0.1
 SEED = 42
 KEEP_ALIVE = "30m"
 MAX_OUTPUT_TOKENS = 4096
+# 思考あり（評価で試すとき）は、思考の分も出力に数えるので上限を広げ、Qwen の推奨のサンプリングにする
+THINK_MAX_OUTPUT_TOKENS = 32768
+THINK_TEMPERATURE = 1.0
+THINK_TOP_P = 0.95
+THINK_TOP_K = 20
+THINK_LEVELS = ("low", "medium", "high", "xhigh", "max")
 REQUEST_TIMEOUT_S = 600
 LITELLM_URL = os.environ.get("HIBI_LITELLM_URL", "")  # LiteLLM などの OpenAI 互換ゲートウェイ。Claude で評価するときだけ使う
 LITELLM_SECRET = "litellm"
@@ -55,23 +61,39 @@ def _post(url: str, payload: dict[str, Any], headers: dict[str, str] | None = No
         return json.load(res)
 
 
+def local_name(model: str, think: str | None = None) -> str:
+    """出力に記録するローカルモデルの名前。思考ありは深さを添えて、思考なしの出力と分ける。"""
+    return f"{model} think={think}" if think else model
+
+
 class OllamaClient:
-    def __init__(self, model: str = LOCAL_MODEL, url: str = OLLAMA_URL) -> None:
+    def __init__(self, model: str = LOCAL_MODEL, url: str = OLLAMA_URL, think: str | None = None,
+                 max_output: int | None = None) -> None:
         if not url:
             raise RuntimeError("HIBI_LITELLM_URL is not set (required to evaluate with Claude)")
-        self.model, self.url, self.name = model, url.rstrip("/"), model
+        if think is not None and think not in THINK_LEVELS:
+            raise ValueError(f"think は {THINK_LEVELS} のどれか")
+        self.model, self.url, self.think = model, url.rstrip("/"), think
+        # いつも考えるモデル（指定しなくても思考する）は、評価で上限を広げられる
+        self.max_output = max_output or (THINK_MAX_OUTPUT_TOKENS if think else MAX_OUTPUT_TOKENS)
+        self.name = local_name(model, think)
 
     def chat(self, system: str, user: str) -> Reply:
         start = time.monotonic()
+        if self.think:
+            options = {"temperature": THINK_TEMPERATURE, "top_p": THINK_TOP_P, "top_k": THINK_TOP_K, "seed": SEED,
+                       "num_ctx": NUM_CTX, "num_predict": self.max_output}
+        else:
+            options = {"temperature": TEMPERATURE, "seed": SEED, "num_ctx": NUM_CTX, "num_predict": self.max_output}
         body = _post(
             f"{self.url}/api/chat",
             {
                 "model": self.model,
                 "stream": False,
-                "think": False,
+                "think": self.think or False,
                 "keep_alive": KEEP_ALIVE,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                "options": {"temperature": TEMPERATURE, "seed": SEED, "num_ctx": NUM_CTX, "num_predict": MAX_OUTPUT_TOKENS},
+                "options": options,
             },
         )
         return Reply(body["message"]["content"], time.monotonic() - start, body.get("prompt_eval_count"), body.get("eval_count"))

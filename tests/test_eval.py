@@ -183,3 +183,26 @@ def test_other_local_model_gets_its_own_files(tmp_path: Path, monkeypatch: pytes
         (tmp_path / name).write_text(json.dumps({"eval_id": "e001", "model": model, "items": []}) + "\n", encoding="utf-8")
     assert set(commands._pair(tmp_path, "extract-v1", "qwen4:35b")) == {"qwen4:35b", commands.CLAUDE_EXTRACT_MODEL}
     assert set(commands._pair(tmp_path, "extract-v1")) == {LOCAL_MODEL, commands.CLAUDE_EXTRACT_MODEL}
+
+
+def test_think_client_payload_and_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from hibi import llm
+    from hibi.eval import commands
+
+    sent: list[dict[str, Any]] = []
+
+    def fake_post(url: str, payload: dict[str, Any], headers: dict[str, str] | None = None) -> dict[str, Any]:
+        sent.append(payload)
+        return {"message": {"content": "{}", "thinking": "考えた"}}
+
+    monkeypatch.setattr(llm, "_post", fake_post)
+    plain, deep = llm.OllamaClient("qwen4:35b"), llm.OllamaClient("qwen4:35b", think="high")
+    assert plain.name == "qwen4:35b" and deep.name == "qwen4:35b think=high"
+    plain.chat("s", "u")
+    assert deep.chat("s", "u").content == "{}"  # 思考の中身は答えに混ぜない
+    assert sent[0]["think"] is False and sent[0]["options"]["num_predict"] == llm.MAX_OUTPUT_TOKENS
+    assert sent[1]["think"] == "high" and sent[1]["options"]["num_predict"] == llm.THINK_MAX_OUTPUT_TOKENS
+    with pytest.raises(ValueError):
+        llm.OllamaClient("qwen4:35b", think="huge")
+    # 思考ありの出力は、思考なしと別のファイルになる
+    assert commands._judge_file(tmp_path, "extract-v1", llm.local_name("qwen4:35b", "high")).name == "judge-qwen4_35b_think_high.jsonl"

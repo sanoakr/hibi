@@ -13,7 +13,7 @@ from hibi.eval.evalset import SET_FILE, build_set, eval_dir, new_set_id, read_js
 from hibi.eval.prompts import BASE_VERSION, PROMPTS, output_key
 from hibi.eval.review import REVIEW_FILE, read_rejected, write_review
 from hibi.eval.run import extract_all, gold_from, judge_all, load_outputs, report
-from hibi.llm import LOCAL_MODEL, OllamaClient, OpenAICompatClient
+from hibi.llm import LOCAL_MODEL, THINK_LEVELS, OllamaClient, OpenAICompatClient, local_name
 from hibi.store import Store
 
 EXIT_OK = 0
@@ -61,9 +61,10 @@ def _set_dir(home: Path, set_id: str) -> Path:
     return path
 
 
-def _client(home: Path, key: str, local_model: str = LOCAL_MODEL):  # type: ignore[no-untyped-def]
+def _client(home: Path, key: str, local_model: str = LOCAL_MODEL, think: str | None = None,  # type: ignore[no-untyped-def]
+            max_output: int | None = None):
     if key == "local":
-        return OllamaClient(local_model)
+        return OllamaClient(local_model, think=think, max_output=max_output)
     if key == "claude":
         return OpenAICompatClient(CLAUDE_EXTRACT_MODEL, home)
     raise SystemExit(f"モデルは local か claude: {key}")
@@ -94,9 +95,9 @@ def cmd_extract(args: argparse.Namespace) -> int:
     config = load_config(home)
     set_dir = _set_dir(home, args.set)
     items = read_jsonl(set_dir / SET_FILE)
-    client = _client(home, args.model, args.local_model)
+    client = _client(home, args.model, args.local_model, args.think, args.max_output)
     version = VERSIONS[args.prompt]
-    tag = _model_tag(args.local_model) if args.model == "local" else ""
+    tag = _model_tag(local_name(args.local_model, args.think)) if args.model == "local" else ""
     out = set_dir / f"extract-{args.model}{tag}{_suffix(version)}.jsonl"
     n = extract_all(items, client, out, sorted(config.self_addresses), args.limit,
                     progress=lambda s: print(s, flush=True) if args.verbose else None, version=version)
@@ -113,9 +114,10 @@ def cmd_judge(args: argparse.Namespace) -> int:
     set_dir = _set_dir(home, args.set)
     items = read_jsonl(set_dir / SET_FILE)
     version = VERSIONS[args.prompt]
-    outputs = _pair(set_dir, version, args.local_model)
+    local = local_name(args.local_model, args.think)
+    outputs = _pair(set_dir, version, local)
     judge = OpenAICompatClient(JUDGE_MODEL, home)
-    out = _judge_file(set_dir, version, args.local_model)
+    out = _judge_file(set_dir, version, local)
     # 正解は v1 の判定で作ったものを使い回す（版をまたいで同じ正解で比べる）
     gold_cache = gold_from(_latest(read_jsonl(_judge_file(set_dir, BASE_VERSION))))
     n = judge_all(items, outputs, judge, out, sorted(config.self_addresses), args.set, args.limit,
@@ -134,12 +136,13 @@ def cmd_report(args: argparse.Namespace) -> int:
         # 評価の id の番号の偶奇で半分に分ける（odd で調整し、even で確かめる）
         parity = 1 if args.half == "odd" else 0
         items = [it for it in items if int(it["eval_id"][1:]) % 2 == parity]
-    judgments = _latest(read_jsonl(_judge_file(set_dir, version, args.local_model)))
+    local = local_name(args.local_model, args.think)
+    judgments = _latest(read_jsonl(_judge_file(set_dir, version, local)))
     rejected = read_rejected(set_dir / REVIEW_FILE)
-    result = report(items, _pair(set_dir, version, args.local_model), judgments, rejected)
+    result = report(items, _pair(set_dir, version, local), judgments, rejected)
     result["prompt"] = version
     result["half"] = args.half
-    name = f"report{_model_tag(args.local_model)}{_suffix(version)}-{args.half}.json"
+    name = f"report{_model_tag(local)}{_suffix(version)}-{args.half}.json"
     (set_dir / name).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=1))
     return EXIT_OK
@@ -168,6 +171,8 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     extract.add_argument("--model", required=True, choices=("local", "claude"))
     extract.add_argument("--prompt", choices=tuple(VERSIONS), default="v1")
     extract.add_argument("--local-model", default=LOCAL_MODEL, help=f"比べるローカルのモデル（既定 {LOCAL_MODEL}、本番と同じ）")
+    extract.add_argument("--think", choices=THINK_LEVELS, help="ローカルのモデルに思考させる深さ（既定は思考なし、本番と同じ）")
+    extract.add_argument("--max-output", type=int, help="ローカルのモデルの出力の上限（トークン）。指定しなくても考えるモデル用")
     extract.add_argument("--limit", type=int)
     extract.add_argument("-v", "--verbose", action="store_true")
     extract.set_defaults(func=cmd_extract)
@@ -175,6 +180,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     judge.add_argument("--set", required=True)
     judge.add_argument("--prompt", choices=tuple(VERSIONS), default="v1")
     judge.add_argument("--local-model", default=LOCAL_MODEL, help=f"比べるローカルのモデル（既定 {LOCAL_MODEL}、本番と同じ）")
+    judge.add_argument("--think", choices=THINK_LEVELS, help="ローカルのモデルに思考させる深さ（既定は思考なし、本番と同じ）")
     judge.add_argument("--limit", type=int)
     judge.add_argument("-v", "--verbose", action="store_true")
     judge.set_defaults(func=cmd_judge)
@@ -182,6 +188,7 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     rep.add_argument("--set", required=True)
     rep.add_argument("--prompt", choices=tuple(VERSIONS), default="v1")
     rep.add_argument("--local-model", default=LOCAL_MODEL, help=f"比べるローカルのモデル（既定 {LOCAL_MODEL}、本番と同じ）")
+    rep.add_argument("--think", choices=THINK_LEVELS, help="ローカルのモデルに思考させる深さ（既定は思考なし、本番と同じ）")
     rep.add_argument("--half", choices=("all", "odd", "even"), default="all")
     rep.set_defaults(func=cmd_report)
     review = ev_sub.add_parser("review", help="モデルが逃した正解を、本人が確かめるファイルに書き出す（会話には出さない）")

@@ -342,7 +342,7 @@ uv run pytest
 ```
 
 試験は合成データだけを使い、ネットワークには出ません。
-`hibi eval extract --model claude` で Claude と比べるときは、環境変数 `HIBI_LITELLM_URL`（LiteLLM などのゲートウェイ）と、`~/.hibi/secrets/litellm` の鍵が要ります。本番以外のローカルモデルを試すときは、`extract`・`judge`・`report` に `--local-model <Ollama のモデル>` を付けます（出力は別のファイルに分かれます）。
+`hibi eval extract --model claude` で Claude と比べるときは、環境変数 `HIBI_LITELLM_URL`（LiteLLM などのゲートウェイ）と、`~/.hibi/secrets/litellm` の鍵が要ります。本番以外のローカルモデルを試すときは、`extract`・`judge`・`report` に `--local-model <Ollama のモデル>` を付けます（出力は別のファイルに分かれます）。考える深さは 3 つとも `--think <段階>`（`low` 〜 `max`。温度 1.0、出力は最大 32768 トークン）で、いつも考えるモデルには `extract` に `--max-output <トークン数>` を付けます。
 
 ## ライセンス
 
