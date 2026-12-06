@@ -215,8 +215,8 @@ def attention_ack(home: Path, now: datetime, keys: list[str], ref: str | None = 
     return attention_mod.ack(home, now, keys, ref, channel)
 
 
-def attention_lookup(home: Path, ref: str) -> dict[str, Any]:
-    return attention_mod.lookup(home, ref)
+def attention_lookup(home: Path, ref: str | None = None, text: str | None = None) -> dict[str, Any]:
+    return attention_mod.lookup(home, ref, text)
 
 
 # --- 書く（タスク）

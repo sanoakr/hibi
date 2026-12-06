@@ -236,7 +236,7 @@ sequenceDiagram
 | `hibi_calendar_list`、`hibi_calendar_free` | 予定と空き時間 |
 | `hibi_calendar_propose` | 提案用のカレンダーに予定を置く |
 | `hibi_calendar_create` | 本カレンダーに書く（二段の確認） |
-| `hibi_attention`・`hibi_attention_ack`・`hibi_attention_lookup` | いま知らせる件、送った記録、送った投稿からタスクを引く |
+| `hibi_attention`・`hibi_attention_ack`・`hibi_attention_lookup` | いま知らせる件、送った記録、投稿からタスクを引く（印 `[id:…]` か ref で） |
 
 ### 知らせ
 

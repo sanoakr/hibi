@@ -60,9 +60,13 @@ def build_mcp(home: Path, now_fn: Callable[[], datetime] | None = None,
         return await run_in_threadpool(tools.attention_ack, home, now(), keys, ref, channel)
 
     @mcp.tool(annotations=READ_ONLY)
-    async def hibi_attention_lookup(ref: str) -> dict:
-        """送った投稿の ref から、知らせた key とタスクの id を引く（本人が ✅ を付けた投稿のタスクを済みにするときに使う）。"""
-        return await run_in_threadpool(tools.attention_lookup, home, ref)
+    async def hibi_attention_lookup(ref: str | None = None, text: str | None = None) -> dict:
+        """本人が ✅ を付けた投稿から、タスクを引く（済みにするときに使う）。
+
+        text は投稿の本文で、末尾の印 `[id:<タスクの id>]` からタスクを引く（急ぎの知らせの mark、要約のスレッドの 1 件ずつの返信）。
+        ref は送った投稿の参照で、hibi_attention_ack で記録したものと同じときだけ当たる。tasks に題と、まだ済んでいないか（open）が入る。
+        """
+        return await run_in_threadpool(tools.attention_lookup, home, ref, text)
 
     @mcp.tool(annotations=READ_ONLY)
     async def hibi_tasks(status: str = "open", kind: str | None = None, urgency: str | None = None,
