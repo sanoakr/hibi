@@ -35,6 +35,9 @@ KEY_MAX_CHARS = 300
 REF_MAX_CHARS = 300
 CHANNEL_MAX_CHARS = 40
 KEY_RE = re.compile(r"^[a-z_]+:[^\s]+$")
+# 投稿の末尾に書くタスクの印。✅ の反応のとき、投稿の本文からタスクを引く（Slack の ref は投稿の前後で形が変わるため）
+TASK_MARK_RE = re.compile(r"\[id:([A-Za-z0-9_-]{1,80})\]")
+TEXT_MAX_CHARS = 4000
 DEPART_BUFFER_MINUTES = 10  # 出る時刻 = 開始 − 移動時間 − この余裕
 LEAVE_LEAD_MINUTES = 15  # 出る時刻のこの分前に知らせる
 LEAVE_HORIZON_HOURS = 12  # 出る時刻を計算する予定の範囲（いまから）
@@ -75,7 +78,13 @@ class Item:
             out["note"] = self.note
         if self.task_id:
             out["task_id"] = self.task_id
+            out["mark"] = task_mark(self.task_id)
         return out
+
+
+def task_mark(task_id: str) -> str:
+    """投稿の末尾に付けるタスクの印（`[id:t-20261206-ab12cd34]`）。"""
+    return f"[id:{task_id}]"
 
 
 def in_quiet(now: datetime, quiet: tuple[tuple[int, int], tuple[int, int]] | None) -> bool:
@@ -256,14 +265,25 @@ def ack(home: Path, now: datetime, keys: list[str], ref: str | None = None, chan
     return {"recorded": len(record["keys"])}
 
 
-def lookup(home: Path, ref: str) -> dict[str, Any]:
-    """投稿の ref から、送った鍵とタスクの id を引く（✅ の反応でタスクを済みにするため）。"""
-    if not ref or not ref.strip():
-        raise ValueError("ref が空です")
-    keys = [k for rec in sent_log(home) if rec.get("ref") == ref for k in rec.get("keys", [])]
-    task_ids = []
+def lookup(home: Path, ref: str | None = None, text: str | None = None) -> dict[str, Any]:
+    """投稿からタスクを引く（✅ の反応でタスクを済みにするため）。
+
+    `text`（投稿の本文）にある印 `[id:<タスクの id>]` を先に見て、無ければ `ref` で送った記録を引く。
+    返すタスクは実在するものだけで、題と済んでいないかを添える。
+    """
+    has_ref = bool(ref and ref.strip())
+    has_text = bool(text and text.strip())
+    if not has_ref and not has_text:
+        raise ValueError("ref か text のどちらかが要ります")
+    if text is not None and len(text) > TEXT_MAX_CHARS:
+        raise ValueError(f"text は {TEXT_MAX_CHARS} 字まで")
+    keys = [k for rec in sent_log(home) if has_ref and rec.get("ref") == ref for k in rec.get("keys", [])]
+    candidates = TASK_MARK_RE.findall(text or "")
     for key in keys:
         parts = key.split(":")
         if parts[0] == "task_now" and len(parts) >= 3:
-            task_ids.append(parts[1])
-    return {"ref": ref, "keys": list(dict.fromkeys(keys)), "task_ids": list(dict.fromkeys(task_ids))}
+            candidates.append(parts[1])
+    tasks = TaskLog(home).tasks()
+    found = [tasks[tid] for tid in dict.fromkeys(candidates) if tid in tasks]
+    return {"ref": ref, "keys": list(dict.fromkeys(keys)), "task_ids": [t.id for t in found],
+            "tasks": [{"id": t.id, "title": t.title, "open": t.is_open} for t in found]}

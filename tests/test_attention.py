@@ -104,9 +104,11 @@ def test_ack_validation_and_lookup(tmp_path: Path) -> None:
             attention.ack(tmp_path, NOW, bad)
     with pytest.raises(ValueError):
         attention.ack(tmp_path, NOW, ["task_now:t1:2026-12-03"], ref=" ")
+    _task(tmp_path, "t1", "急ぎ", "2026-12-01")
     attention.ack(tmp_path, NOW, ["task_now:t1:2026-12-03", "event_soon:main:e1:2026-12-03T10:00:00+09:00"], ref="slack:T1:C1:1.2")
     found = attention.lookup(tmp_path, "slack:T1:C1:1.2")
     assert found["task_ids"] == ["t1"] and len(found["keys"]) == 2
+    assert found["tasks"] == [{"id": "t1", "title": "急ぎ", "open": True}]
     assert attention.lookup(tmp_path, "slack:other")["keys"] == []
     assert oct((tmp_path / attention.NOTIFY_LOG_FILE_NAME).stat().st_mode & 0o777) == "0o600"
 
@@ -140,3 +142,24 @@ def test_cli_precheck_exit_codes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert "1 件" in out and "期限切れの件" not in out  # precheck は件数だけ
     assert main(["attention", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["items"][0]["title"] == "期限切れの件"
+
+
+def test_lookup_by_mark_in_text(tmp_path: Path) -> None:
+    # ✅ の知らせの ref は送ったときの ref と形が違うので、投稿の本文の印から引く
+    _task(tmp_path, "t-20261206-ab12cd34", "採点の提出", "2026-12-08")
+    _task(tmp_path, "m-67df0011", "書類の返送", None)
+    assert attention.task_mark("t-20261206-ab12cd34") == "[id:t-20261206-ab12cd34]"
+    found = attention.lookup(tmp_path, ref="slack:T1:C1::1796204754.561359", text="採点の提出（12/8）\n[id:t-20261206-ab12cd34]")
+    assert found["task_ids"] == ["t-20261206-ab12cd34"] and found["tasks"][0]["open"]
+    found = attention.lookup(tmp_path, text="[id:m-67df0011] [id:m-67df0011] [id:t-unknown]")
+    assert found["task_ids"] == ["m-67df0011"]  # 重複はまとめ、無いタスクは返さない
+    assert attention.lookup(tmp_path, text="印なし")["task_ids"] == []
+    for bad in ({}, {"ref": " ", "text": ""}, {"text": "x" * (attention.TEXT_MAX_CHARS + 1)}):
+        with pytest.raises(ValueError):
+            attention.lookup(tmp_path, **bad)
+
+
+def test_item_carries_mark(tmp_path: Path) -> None:
+    _task(tmp_path, "t1", "急ぎ", "2026-12-01")
+    item = tools.attention(tmp_path, NOW)["items"][0]
+    assert item["task_id"] == "t1" and item["mark"] == "[id:t1]"

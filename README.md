@@ -236,7 +236,7 @@ The server (`hibi serve`, 127.0.0.1:8840) serves the Web UI under `/ui` (today, 
 | `hibi_calendar_list`, `hibi_calendar_free` | Events and free time |
 | `hibi_calendar_propose` | Put an event on the proposal calendar |
 | `hibi_calendar_create` | Write to the main calendar (two-step confirmation) |
-| `hibi_attention`, `hibi_attention_ack`, `hibi_attention_lookup` | What to tell the owner now, record what was sent, find the tasks behind a sent post |
+| `hibi_attention`, `hibi_attention_ack`, `hibi_attention_lookup` | What to tell the owner now, record what was sent, find the tasks behind a post (by its `[id:…]` mark or its ref) |
 
 ### Notifications
 
