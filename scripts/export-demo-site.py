@@ -25,6 +25,9 @@ START = ("/ui/today", "/ui/tasks", "/ui/health")
 ATTR_RE = re.compile(r'(href|src|action)="(/ui/[^"]*)"')
 FORM_RE = re.compile(r"<form\b.*?</form>", re.S)
 ACTIONS_RE = re.compile(r'<div class="actions"[^>]*>.*?</div>', re.S)
+# 操作の畳み（⋯）とタスクを足す欄は、中身ごと外す。残ったボタン（✓・開き直す）も外す
+FOLD_RE = re.compile(r'<details class="(?:more|add-task)">.*?</details>', re.S)
+BUTTON_RE = re.compile(r"<button\b[^>]*>.*?</button>", re.S)
 BANNER = ('<div style="background:#fff3cd;color:#664d03;padding:6px 16px;font-size:13px;text-align:center;border-bottom:1px solid #e0c97a">'
           "This is a read-only sample built from fictional data (buttons and forms do not work) / 架空のデータの読むだけの見本です。"
           ' <a href="{repo}" style="color:inherit;text-decoration:underline">GitHub</a></div>')
@@ -62,8 +65,10 @@ def crawl(client: TestClient) -> dict[str, str]:
 
 
 def rewrite(page: str, known: set[str], base: str, repo: str, kioku_url: str) -> str:
+    page = FOLD_RE.sub("", page)
     page = FORM_RE.sub("", page)
     page = ACTIONS_RE.sub("", page)
+    page = BUTTON_RE.sub("", page)
     page = _link("/ui/logout").sub("", page)
     page = _link("/ui/").sub(f'<a href="{kioku_url}" class="muted">kioku →</a>' if kioku_url else "", page)  # kioku の画面
     page = re.sub(r'<a\b[^>]*href="/ui/sessions/[^"]*"[^>]*>(.*?)</a>', r"\1", page, flags=re.S)  # 関連する会話（kioku のページ）は文字だけに
