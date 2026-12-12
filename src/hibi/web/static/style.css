@@ -65,3 +65,97 @@ td.detail { overflow-wrap: anywhere; }
 .tier-3 .source, .tier-3 .actions { font-size: 12px; }
 .tier-4 h3 { font-size: 14px; color: var(--muted); font-weight: 500; }
 .hint { font-size: 12px; margin: 2px 0 4px; }
+
+/* ── ひと目で分かる今日の画面（2026-12-13）：要確認の帯・2 列・予定の時間軸・1 行のタスク ── */
+:root { --hour-h: 40px; --gutter: 30px; }
+.small { font-size: 13px; }
+.count { display: inline-block; min-width: 1.6em; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 600; text-align: center; background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--fg); vertical-align: 2px; }
+
+/* 要確認の帯。強さは色と記号の両方で表す（色だけに頼らない） */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--fg); text-decoration: none; font-size: 14px; }
+.chip b { font-size: 16px; }
+.chip:hover { border-color: var(--accent); }
+.chip-error { border-color: var(--error); background: color-mix(in srgb, var(--error) 12%, var(--card)); }
+.chip-error .chip-mark { color: var(--error); }
+.chip-overdue { border-color: var(--u-overdue); background: color-mix(in srgb, var(--u-overdue) 14%, var(--card)); }
+.chip-overdue .chip-mark { color: var(--u-overdue); }
+.chip-now { border-color: var(--u-now); background: color-mix(in srgb, var(--u-now) 14%, var(--card)); }
+.chip-now .chip-mark { color: var(--u-now); }
+.chip-info .chip-mark { color: var(--accent); }
+.all-clear { color: var(--muted); margin: 4px 0 12px; }
+.warnings { background: color-mix(in srgb, var(--error) 7%, var(--card)); border: 1px solid color-mix(in srgb, var(--error) 35%, var(--line)); border-left: 5px solid var(--error); border-radius: 6px; padding: 4px 14px 8px; }
+.warnings h2 { margin-top: 6px; border: none; color: var(--error); }
+.warnings ul { margin: 0; padding-left: 18px; }
+
+/* 2 列：左にタスクと AI、右に予定と新着。狭い画面では 1 列（帯 → タスク → 予定） */
+.today-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.side-col { position: sticky; top: 8px; }
+.side-col h2:first-child, .main-col section:first-child h2 { margin-top: 12px; }
+@media (max-width: 860px) { .today-grid { grid-template-columns: minmax(0, 1fr); } .side-col { position: static; } }
+main:has(.today-grid) { max-width: 1200px; }
+
+/* 畳んだ欄（10日以内から下、明日以降の予定、組織の通知） */
+details > summary { cursor: pointer; }
+details.tier > summary, details.later-days > summary { list-style: none; }
+details.tier > summary::-webkit-details-marker, details.later-days > summary::-webkit-details-marker { display: none; }
+details.tier > summary h3 { display: inline; }
+details.tier > summary::before, details.later-days > summary::before { content: "▸ "; color: var(--muted); }
+details.tier[open] > summary::before, details.later-days[open] > summary::before { content: "▾ "; }
+details.tier { margin: 12px 0; }
+details.later-days { margin: 6px 0; font-size: 14px; }
+details.add-task { margin: 12px 0 4px; font-size: 14px; color: var(--muted); }
+
+/* 1 行のタスク：左に ✓、右に ⋯。緊急度は左の線と薄い地の色と印で表す */
+li.task { background: color-mix(in srgb, var(--u) 5%, var(--card)); }
+.task-main { align-items: center; }
+.task-main .title { flex: 1 1 12em; min-width: 0; }
+button.check { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--u) 70%, var(--line)); background: var(--card); color: transparent; font-size: 13px; line-height: 1; flex: none; }
+button.check:hover { color: var(--fg); border-color: var(--u); background: color-mix(in srgb, var(--u) 20%, var(--card)); }
+details.more { margin-left: auto; }
+details.more > summary { list-style: none; padding: 0 8px; border-radius: 4px; color: var(--muted); font-size: 18px; line-height: 1.2; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary:hover { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--fg); }
+details.more[open] { flex-basis: 100%; margin-left: 0; display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: flex-start; }
+details.more[open] .actions { margin-top: 0; }
+button.reopen { margin-left: auto; }
+.source { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 30px; }
+.source:hover { white-space: normal; }
+.related { padding-left: 30px; }
+.tier-1 li.task .title { font-size: 16px; }
+
+/* 今日の予定の時間軸。重複は赤い枠と「重複」の札、提案は破線 */
+.all-day { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.all-day-item { font-size: 13px; padding: 2px 8px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 15%, var(--card)); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.timeline { position: relative; margin: 4px 0 8px; border-top: 1px solid var(--line); }
+.timeline .hour { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.timeline .hour span { position: relative; top: -1px; background: var(--bg); padding-right: 4px; }
+.timeline .block {
+  position: absolute; overflow: hidden; font-size: 12px; line-height: 1.35; padding: 2px 6px; border-radius: 5px;
+  left: calc(var(--gutter) + (100% - var(--gutter)) * var(--lane) / var(--lanes)); width: calc((100% - var(--gutter)) / var(--lanes) - 3px);
+  background: color-mix(in srgb, var(--accent) 16%, var(--card)); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-left: 4px solid var(--accent);
+}
+.timeline .block .block-time { color: var(--muted); margin-right: 4px; }
+.timeline .block.proposal { background: transparent; border: 1px dashed var(--accent); border-left: 4px dashed var(--accent); }
+.timeline .block.free { background: transparent; border-style: dotted; opacity: 0.7; }
+.timeline .block.conflict { background: color-mix(in srgb, var(--error) 12%, var(--card)); border-color: var(--error); border-left-color: var(--error); }
+.timeline .tag { font-size: 10px; padding: 0 4px; border-radius: 3px; border: 1px solid var(--accent); color: var(--accent); margin-right: 3px; }
+.timeline .tag-conflict { border-color: var(--error); color: var(--error); font-weight: 700; }
+.timeline .now-line { position: absolute; left: var(--gutter); right: 0; border-top: 2px solid var(--u-overdue); }
+.timeline .now-line::before { content: ""; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--u-overdue); }
+
+/* 狭い画面でメニューが 1 文字ずつ折り返さないように（横に送る） */
+.nav { overflow-x: auto; white-space: nowrap; }
+.nav a { flex: none; }
+
+/* スマホ：帯を小さく、件名を 1 行に広げ、並びを 帯 → タスク → 予定 → AI → 新着 にする */
+@media (max-width: 600px) {
+  .chip { padding: 4px 10px; font-size: 13px; }
+  .chip b { font-size: 14px; }
+  .task-main .title { flex: 1 1 calc(100% - 100px); }
+  .task-main .due { margin-left: 30px; }
+  .today-grid { display: flex; flex-direction: column; gap: 0; align-items: stretch; }
+  .main-col, .side-col { display: contents; }
+  #tasks { order: 1; } #schedule { order: 2; } #ai { order: 3; } #mail { order: 4; }
+  #tasks, #schedule, #ai, #mail { min-width: 0; }  /* 1 行に切る出どころの文が、画面の幅を押し広げないように */
+}

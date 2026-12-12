@@ -45,6 +45,7 @@ from hibi.tasks.model import (
 
 from mcp.server.transport_security import TransportSecuritySettings
 
+from . import overview
 from .auth import (
     COOKIE_MAX_AGE,
     COOKIE_NAME,
@@ -212,9 +213,12 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
             for key, tier in (("today", 1), ("tomorrow", 2), ("week", 3), ("recurring", 4), ("long", 4), ("waiting", 4), ("new", 4))
             if groups[key]
         ]
-        events = [(relative_day(d, b.day) + " " + day_label(d), [e.label() for e in lines]) for d, lines in b.events.items()]
+        # 今日の予定は時間軸で、明日から先は畳んだ一覧で出す
+        events = [(relative_day(d, b.day) + " " + day_label(d), [e.label() for e in lines]) for d, lines in b.events.items() if d != b.day]
+        tl = overview.timeline(b.events.get(b.day, []), b.day, now)
         ai = [(ai_day_title(d), d) for d in b.ai_days]
         return render(request, "today.html", b=b, sections=sections, other_count=len(groups["other"]), events=events,
+                      timeline=tl, chips=overview.chips(b, sections),
                       ai=ai, now=now, user=request.headers.get(TS_LOGIN_HEADER, ""),
                       importance=IMPORTANCE, importance_labels=IMPORTANCE_LABELS)
 
