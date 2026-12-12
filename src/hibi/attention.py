@@ -6,6 +6,8 @@ hibi は「いま知らせる件」を決めて返すだけで、自分では送
 - 中身は種類・時刻・題・リンクだけ。メールの本文・差出人のアドレス・座標は入れない
 - 静かな時間は何も返さない。予定の件は時間が過ぎれば消え、タスクと点検の件は日付つきの鍵なので明けてから出る
 - 場所を使う件（leave_soon・arrived）は、いまの場所（places.py、§5.4）と予定の場所の欄から決める。場所は名前（label）だけを出す
+- 提案（focus_slot・waiting_stale・meeting_prep、2026-12-13）は定時の要約以外に Mentor が出す助言。
+  `[notify] suggest_hours` の中だけで、1 日 `suggest_per_day` 件まで（送った記録で数える）
 """
 from __future__ import annotations
 
@@ -22,9 +24,10 @@ from hibi.calendar.collect import PROPOSAL_META_KEY
 from hibi.config import NotifyConfig
 from hibi.health import read_history
 from hibi.places import PlacesConfig, PlacesError, arrivals_since, current, load_places, match_place
+from hibi.planner import read_busy
 from hibi.store import Store
 from hibi.tasks.log import TaskLog
-from hibi.tasks.model import Task, urgency
+from hibi.tasks.model import Task, sort_key, urgency
 
 NOTIFY_LOG_FILE_NAME = "notify-log.jsonl"
 URGENT = "urgent"
@@ -42,6 +45,13 @@ DEPART_BUFFER_MINUTES = 10  # 出る時刻 = 開始 − 移動時間 − この�
 LEAVE_LEAD_MINUTES = 15  # 出る時刻のこの分前に知らせる
 LEAVE_HORIZON_HOURS = 12  # 出る時刻を計算する予定の範囲（いまから）
 ARRIVED_WINDOW_MINUTES = 30  # 着いてからこの分のあいだだけ「着いた」を出す（静かな時間に着いた分は捨てる）
+# 提案（定時の要約以外の助言）
+FOCUS_MIN_MINUTES = 30  # これより短い空きでは勧めない
+FOCUS_START_WINDOW_MINUTES = 15  # 空きが始まってからこの分のあいだだけ勧める（5 分ごとの見張りで 1 回拾う）
+WAITING_STALE_DAYS = 3  # 「待ち」のまま、これだけ動きが無ければ知らせる
+PREP_LEAD_MINUTES = 60  # 予定のこの分前から、関係しそうなタスクを添えて知らせる（event_soon より前）
+PREP_MIN_COMMON = 4  # 予定とタスクの題に、これだけの長さの共通の文字列があれば「関係しそう」とする
+SUGGEST_KEY_PREFIXES = ("focus:", "waiting_stale:", "prep:")
 KIND_LABELS = {
     "leave_soon": "そろそろ出る",
     "arrived": "着いた",
@@ -49,6 +59,9 @@ KIND_LABELS = {
     "task_now": "急ぎのタスク",
     "new_urgent": "新しい急ぎのタスク",
     "health": "点検",
+    "focus_slot": "空き時間の提案",
+    "waiting_stale": "動かない待ち",
+    "meeting_prep": "予定の前に",
 }
 
 
@@ -88,7 +101,7 @@ def task_mark(task_id: str) -> str:
 
 
 def in_quiet(now: datetime, quiet: tuple[tuple[int, int], tuple[int, int]] | None) -> bool:
-    """静かな時間の中か。始めが終わりより遅ければ日をまたぐ（22:00-06:30 など）。"""
+    """静かな時間の中か。始めが終わりより遅ければ日をまたぐ（22:00-07:00 など）。"""
     if quiet is None:
         return False
     start, end = time(*quiet[0]), time(*quiet[1])
@@ -191,6 +204,127 @@ def health_alerts(home: Path, now: datetime) -> list[Item]:
     return items
 
 
+def in_hours(now: datetime, hours: tuple[tuple[int, int], tuple[int, int]]) -> bool:
+    """提案を出す時間帯の中か（日をまたがない）。"""
+    t = now.timetz().replace(tzinfo=None)
+    return time(*hours[0]) <= t < time(*hours[1])
+
+
+def _suggestable(t: Task, now: datetime) -> bool:
+    """勧めてよいタスク（開いていて、先送り・待ちでなく、長期の親でない）。"""
+    return t.is_open and t.status != "waiting" and not t.snoozed(now) and t.kind != "long"
+
+
+def focus_slot(store: Store, tasks: dict[str, Task], now: datetime, hours: tuple[tuple[int, int], tuple[int, int]]) -> list[Item]:
+    """空き時間の始まりに、いちばん急ぐタスクを 1 つ勧める（空きが 30 分以上あるとき）。
+
+    急ぐものが無ければ、期限なし・先のタスクも勧める（手の空いた時間を使うため。数は 1 日の上限で抑える）。
+    """
+    tz = now.tzinfo
+    day_start = datetime.combine(now.date(), time(*hours[0]), tzinfo=tz)
+    day_end = datetime.combine(now.date(), time(*hours[1]), tzinfo=tz)
+    busy = read_busy(store, store.get_meta(PROPOSAL_META_KEY), now)
+    if any(s <= now < e for s, e in busy):
+        return []
+    gap_start = max([e for _, e in busy if e <= now] + [day_start])
+    gap_end = min([s for s, _ in busy if s > now] + [day_end])
+    if now - gap_start > timedelta(minutes=FOCUS_START_WINDOW_MINUTES) or gap_end - now < timedelta(minutes=FOCUS_MIN_MINUTES):
+        return []
+    candidates = sorted((t for t in tasks.values() if _suggestable(t, now)), key=lambda t: sort_key(t, now))
+    if not candidates:
+        return []
+    t = candidates[0]
+    minutes = int((gap_end - now).total_seconds() // 60)
+    note = f"{gap_start:%H:%M}–{gap_end:%H:%M} が空いています（あと {minutes} 分）"
+    due = t.due_at(tz)
+    return [Item(key=f"focus:{now.date().isoformat()}:{gap_start:%H%M}", kind="focus_slot", level=NORMAL, title=t.title,
+                 when=due.isoformat() if due else None, task_id=t.id, note=note)]
+
+
+def _last_moved(t: Task) -> datetime | None:
+    stamps = [datetime.fromisoformat(v) for v in (t.updated_at, t.last_activity, t.created_at) if v]
+    return max(stamps) if stamps else None
+
+
+def waiting_stale(tasks: dict[str, Task], now: datetime) -> list[Item]:
+    """「待ち」のまま 3 日以上動きの無いタスク（動くまで 1 回だけ）。"""
+    items = []
+    for t in tasks.values():
+        if not t.is_open or t.status != "waiting" or t.snoozed(now):
+            continue
+        moved = _last_moved(t)
+        if moved is None or now - moved < timedelta(days=WAITING_STALE_DAYS):
+            continue
+        days = (now - moved).days
+        items.append(Item(key=f"waiting_stale:{t.id}:{moved.date().isoformat()}", kind="waiting_stale", level=NORMAL,
+                          title=t.title, when=moved.isoformat(), task_id=t.id, note=f"待ちのまま {days} 日動いていません"))
+    return items
+
+
+def common_length(a: str, b: str) -> int:
+    """2 つの文字列に共通する、いちばん長い連続した部分の長さ。"""
+    best = 0
+    prev = [0] * (len(b) + 1)
+    for ca in a:
+        cur = [0] * (len(b) + 1)
+        for j, cb in enumerate(b, 1):
+            if ca == cb:
+                cur[j] = prev[j - 1] + 1
+                best = max(best, cur[j])
+        prev = cur
+    return best
+
+
+def meeting_prep(store: Store, tasks: dict[str, Task], now: datetime, lead_minutes: int) -> list[Item]:
+    """1 時間以内に始まる予定に、題が重なる開いたタスクがあれば知らせる（10 分前の知らせより前に）。"""
+    items = []
+    open_tasks = sorted((t for t in tasks.values() if _suggestable(t, now)), key=lambda t: sort_key(t, now))
+    for r, start in _upcoming(store, now, now + timedelta(minutes=PREP_LEAD_MINUTES)):
+        if start - now <= timedelta(minutes=lead_minutes):
+            continue  # まもなく予定（event_soon）に任せる
+        summary = r["summary"] or ""
+        related = [t for t in open_tasks if common_length(summary, t.title) >= PREP_MIN_COMMON]
+        if not related:
+            continue
+        t = related[0]
+        more = f" ほか {len(related) - 1} 件" if len(related) > 1 else ""
+        items.append(Item(key=f"prep:{r['calendar_id']}:{r['event_id']}:{start.isoformat()}", kind="meeting_prep", level=NORMAL,
+                          title=summary or "（無題の予定）", when=start.isoformat(), task_id=t.id,
+                          note=f"{start:%H:%M} 開始。関係しそうなタスク：{t.title}{more}"))
+    return items
+
+
+def suggestions_sent_today(home: Path, now: datetime) -> int:
+    """今日送った提案の件数（1 日の上限に使う）。"""
+    today = now.date()
+    return sum(1 for rec in sent_log(home) if _rec_date(rec) == today
+               for k in rec.get("keys", []) if k.startswith(SUGGEST_KEY_PREFIXES))
+
+
+def _rec_date(rec: dict[str, Any]) -> Any:
+    try:
+        return datetime.fromisoformat(rec["ts"]).date()
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def suggestions(home: Path, now: datetime, notify: NotifyConfig, tasks: dict[str, Task], done: set[str]) -> list[Item]:
+    """提案（空き時間・動かない待ち・予定の前）。時間帯の外と、1 日の上限に達したあとは出さない。"""
+    if notify.suggest_per_day <= 0 or not in_hours(now, notify.suggest_hours):
+        return []
+    left = notify.suggest_per_day - suggestions_sent_today(home, now)
+    if left <= 0:
+        return []
+    store = Store.open(home)
+    try:
+        # 予定の前 → 空き時間 → 待ち の順（時刻に縛られるものを先に）
+        items = meeting_prep(store, tasks, now, notify.event_lead_minutes) + focus_slot(store, tasks, now, notify.suggest_hours)
+    finally:
+        store.close()
+    items += waiting_stale(tasks, now)
+    return [i for i in items if i.key not in done][:left]
+
+
 def sent_log(home: Path) -> list[dict[str, Any]]:
     path = home / NOTIFY_LOG_FILE_NAME
     if not path.exists():
@@ -217,13 +351,15 @@ def pending(home: Path, now: datetime, notify: NotifyConfig) -> list[Item]:
         items = events_soon(store, now, notify.event_lead_minutes)
     finally:
         store.close()
-    items += urgent_tasks(TaskLog(home).tasks(), now)
+    tasks = TaskLog(home).tasks()
+    items += urgent_tasks(tasks, now)
     items += health_alerts(home, now)
     items += _place_items(home, now)
     done = sent_keys(home)
     # 出る時刻を知らせた予定は、10 分前の知らせを出さない（同じ予定で二度鳴らさない）
     fresh = [i for i in items if i.key not in done and not (i.kind == "event_soon" and leave_key(i.key) in done)]
-    return sorted(fresh, key=lambda i: (i.level != URGENT, i.when or "~", i.key))
+    urgent_first = sorted(fresh, key=lambda i: (i.level != URGENT, i.when or "~", i.key))
+    return urgent_first + suggestions(home, now, notify, tasks, done)
 
 
 def leave_key(event_soon_key: str) -> str:

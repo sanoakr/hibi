@@ -43,9 +43,11 @@ def build_mcp(home: Path, now_fn: Callable[[], datetime] | None = None,
 
     @mcp.tool(annotations=READ_ONLY)
     async def hibi_attention() -> dict:
-        """いま知らせる件（まだ送っていないもの）。予定の直前・期限切れや今すぐのタスク・新しい急ぎのタスク・点検の失敗。
+        """いま知らせる件（まだ送っていないもの）。予定の直前・期限切れや今すぐのタスク・新しい急ぎのタスク・点検の失敗と、
+        提案（空き時間に勧めるタスク focus_slot・待ちのまま動かないタスク waiting_stale・予定の前に関係しそうなタスク meeting_prep。
+        level は normal で、急ぎの件のあとに並ぶ。9〜18 時・1 日 3 件までが既定）。
 
-        静かな時間（既定 22:00〜6:30）は空を返す。各件の key を、送ったあと hibi_attention_ack に渡す。
+        静かな時間（既定 22:00〜7:00）は空を返す。各件の key を、送ったあと hibi_attention_ack に渡す。
         中身は種類・時刻・題（設定によっては題なし）・タスクの id だけで、メールの本文やアドレスは入らない。
         """
         return await run_in_threadpool(tools.attention, home, now())

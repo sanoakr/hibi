@@ -163,3 +163,80 @@ def test_item_carries_mark(tmp_path: Path) -> None:
     _task(tmp_path, "t1", "急ぎ", "2026-12-01")
     item = tools.attention(tmp_path, NOW)["items"][0]
     assert item["task_id"] == "t1" and item["mark"] == "[id:t1]"
+
+
+# ── 提案（2026-12-13）：空き時間・動かない待ち・予定の前。時間帯と 1 日の上限 ──
+
+def _kinds(items: list[attention.Item]) -> list[tuple[str, str]]:
+    return [(i.kind, i.title) for i in items]
+
+
+def test_focus_slot_suggests_most_urgent_task_at_gap_start(tmp_path: Path) -> None:
+    _event(tmp_path, "e1", "ゼミ", "2026-12-03T09:00:00+09:00", "2026-12-03T09:45:00+09:00")
+    _event(tmp_path, "e2", "会議", "2026-12-03T11:00:00+09:00", "2026-12-03T12:00:00+09:00")
+    _task(tmp_path, "t1", "あとでいい", "2026-12-20")
+    _task(tmp_path, "t2", "週内の締切", "2026-12-04")
+    items = [i for i in attention.pending(tmp_path, NOW, NO_QUIET) if i.kind == "focus_slot"]  # 9:52、空きは 9:45 から
+    assert _kinds(items) == [("focus_slot", "週内の締切")]
+    assert items[0].key == "focus:2026-12-03:0945" and items[0].task_id == "t2" and items[0].level == attention.NORMAL
+    assert items[0].note == "09:45–11:00 が空いています（あと 68 分）"
+    # 空きが始まって 15 分を過ぎた・会議の最中・空きが 30 分ない ときは勧めない
+    assert not [i for i in attention.pending(tmp_path, NOW.replace(hour=10, minute=5), NO_QUIET) if i.kind == "focus_slot"]
+    assert not [i for i in attention.pending(tmp_path, NOW.replace(hour=9, minute=30), NO_QUIET) if i.kind == "focus_slot"]
+    _event(tmp_path, "e3", "電話", "2026-12-03T10:15:00+09:00", "2026-12-03T10:30:00+09:00")
+    assert not [i for i in attention.pending(tmp_path, NOW, NO_QUIET) if i.kind == "focus_slot"]
+
+
+def test_focus_slot_falls_back_to_tasks_without_deadline(tmp_path: Path) -> None:
+    _event(tmp_path, "e1", "ゼミ", "2026-12-03T09:00:00+09:00", "2026-12-03T09:45:00+09:00")
+    _task(tmp_path, "t1", "期限なしの調べもの", None)
+    items = [i for i in attention.pending(tmp_path, NOW, NO_QUIET) if i.kind == "focus_slot"]
+    assert _kinds(items) == [("focus_slot", "期限なしの調べもの")] and items[0].when is None
+
+
+def test_waiting_stale_once_until_it_moves(tmp_path: Path) -> None:
+    _task(tmp_path, "w1", "返事を待つ", None, created="2026-11-28T09:00:00+09:00", status="waiting")
+    _task(tmp_path, "w2", "昨日から待つ", None, created="2026-12-02T09:00:00+09:00", status="waiting")
+    items = [i for i in attention.pending(tmp_path, NOW, NO_QUIET) if i.kind == "waiting_stale"]
+    assert _kinds(items) == [("waiting_stale", "返事を待つ")] and items[0].note == "待ちのまま 5 日動いていません"
+    attention.ack(tmp_path, NOW, [items[0].key])
+    assert not [i for i in attention.pending(tmp_path, NOW + timedelta(hours=2), NO_QUIET) if i.kind == "waiting_stale"]
+
+
+def test_meeting_prep_links_related_task_before_event(tmp_path: Path) -> None:
+    _event(tmp_path, "e1", "中間発表のリハーサル", "2026-12-03T10:30:00+09:00", "2026-12-03T11:30:00+09:00")  # 38 分後
+    _event(tmp_path, "e2", "研究室の掃除", "2026-12-03T10:40:00+09:00", "2026-12-03T11:00:00+09:00")
+    _task(tmp_path, "t1", "中間発表のスライドを共有する", "2026-12-05")
+    _task(tmp_path, "t2", "成績を入れる", "2026-12-05")
+    items = [i for i in attention.pending(tmp_path, NOW, NO_QUIET) if i.kind == "meeting_prep"]
+    assert _kinds(items) == [("meeting_prep", "中間発表のリハーサル")] and items[0].task_id == "t1"
+    assert items[0].note == "10:30 開始。関係しそうなタスク：中間発表のスライドを共有する"
+    # 10 分前を切ったら「まもなく予定」に任せる
+    assert not [i for i in attention.pending(tmp_path, NOW.replace(hour=10, minute=22), NO_QUIET) if i.kind == "meeting_prep"]
+    assert attention.common_length("中間発表のリハーサル", "中間発表のスライド") == 5
+
+
+def test_suggestions_respect_hours_and_daily_cap(tmp_path: Path) -> None:
+    _task(tmp_path, "w1", "返事を待つ", None, created="2026-11-28T09:00:00+09:00", status="waiting")
+    _task(tmp_path, "w2", "別の返事を待つ", None, created="2026-11-27T09:00:00+09:00", status="waiting")
+    assert len(attention.pending(tmp_path, NOW, NO_QUIET)) == 2
+    assert attention.pending(tmp_path, NOW.replace(hour=8, minute=30), NO_QUIET) == []  # 提案の時間帯（9〜18 時）の外
+    assert attention.pending(tmp_path, NOW, NotifyConfig(quiet=None, suggest_per_day=0)) == []
+    one = NotifyConfig(quiet=None, suggest_per_day=1)
+    first = attention.pending(tmp_path, NOW, one)
+    assert len(first) == 1
+    attention.ack(tmp_path, NOW, [first[0].key])
+    assert attention.pending(tmp_path, NOW + timedelta(hours=1), one) == []  # 今日の上限に達した
+    assert len(attention.pending(tmp_path, NOW + timedelta(days=1), one)) == 1  # 次の日はまた出る
+    assert attention.suggestions_sent_today(tmp_path, NOW) == 1
+
+
+def test_notify_config_suggest_and_quiet_default() -> None:
+    cfg = parse_config({}).notify
+    assert cfg.quiet == ((22, 0), (7, 0)) and cfg.suggest_per_day == 3 and cfg.suggest_hours == ((9, 0), (18, 0))
+    assert attention.in_quiet(NOW.replace(hour=6, minute=45), cfg.quiet) and not attention.in_quiet(NOW.replace(hour=7), cfg.quiet)
+    cfg = parse_config({"notify": {"suggest_per_day": 5, "suggest_hours": "08:30-19:00"}}).notify
+    assert cfg.suggest_per_day == 5 and cfg.suggest_hours == ((8, 30), (19, 0))
+    for bad in ({"suggest_per_day": 11}, {"suggest_per_day": True}, {"suggest_hours": "18:00-09:00"}, {"suggest_hours": "9-18"}):
+        with pytest.raises(ConfigError):
+            parse_config({"notify": bad})
