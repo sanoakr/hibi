@@ -159,3 +159,51 @@ button.reopen { margin-left: auto; }
   #tasks { order: 1; } #schedule { order: 2; } #ai { order: 3; } #mail { order: 4; }
   #tasks, #schedule, #ai, #mail { min-width: 0; }  /* 1 行に切る出どころの文が、画面の幅を押し広げないように */
 }
+
+/* AI との作業：1 項目 1 行。よく押すボタンだけ出し、ほかは ⋯ */
+ul.ai-list { list-style: none; padding: 0; margin: 4px 0 8px; }
+.ai-item { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; padding: 6px 10px; margin: 6px 0; }
+.ai-item.ai-decision { border-left-color: var(--u-near); }
+.ai-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ai-mark { color: var(--muted); width: 1.2em; text-align: center; flex: none; }
+.ai-text { flex: 1 1 16em; min-width: 0; }
+.ai-text .theme { font-size: 12px; color: var(--muted); margin-right: 8px; }
+.ai-primary { display: inline-flex; gap: 4px; font-size: 12px; }
+.ai-item details.more { margin-left: 0; }
+.ai-item details.more[open] .actions { font-size: 12px; flex: 1 1 auto; }
+.badge.conflict { border-color: var(--error); color: var(--error); }
+details.hint { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+details.hint > summary { display: inline; }
+
+/* 状態の画面：先頭の信号、実行の帯、点検の点、区分の棒 */
+.signal { border-radius: 8px; padding: 8px 16px; margin: 8px 0 16px; border: 1px solid var(--line); }
+.signal-head { font-size: 18px; font-weight: 700; margin: 4px 0; }
+.signal ul { margin: 0 0 4px; padding-left: 18px; }
+.signal-ok { background: color-mix(in srgb, #2e7d32 10%, var(--card)); border-color: color-mix(in srgb, #2e7d32 45%, var(--line)); }
+.signal-ok .signal-head { color: #2e7d32; }
+.signal-bad { background: color-mix(in srgb, var(--error) 8%, var(--card)); border-color: color-mix(in srgb, var(--error) 45%, var(--line)); border-left: 5px solid var(--error); }
+.signal-bad .signal-head { color: var(--error); }
+.strip { display: flex; flex-wrap: wrap; gap: 3px; margin: 6px 0 10px; }
+.cell { width: 10px; height: 18px; border-radius: 2px; }
+.cell-ok { background: color-mix(in srgb, #2e7d32 55%, var(--card)); }
+.cell-fail { background: var(--error); height: 18px; outline: 2px solid color-mix(in srgb, var(--error) 35%, transparent); }
+.cell-running { background: var(--line); }
+.strip.checks { gap: 6px; font-size: 16px; }
+.dot-ok { color: color-mix(in srgb, #2e7d32 70%, var(--card)); }
+.dot-warn { color: var(--u-now); }
+.dot-fail { color: var(--error); }
+ul.problems { padding-left: 18px; font-size: 13px; }
+.warn-text { color: color-mix(in srgb, var(--u-now) 80%, var(--fg)); }
+tr.row-fail td { background: color-mix(in srgb, var(--error) 8%, transparent); }
+.bars { display: grid; gap: 4px; margin: 6px 0 10px; max-width: 520px; }
+.bar-row { display: grid; grid-template-columns: 110px 1fr 40px; align-items: center; gap: 8px; font-size: 13px; }
+.bar { height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 55%, var(--card)); min-width: 2px; }
+.bar-value { text-align: right; color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .signal-ok .signal-head { color: #81c784; }
+}
+details.hint > summary { text-decoration: underline dotted; }
+details.hint > summary::before { content: "？ "; }
+/* 失敗の四角は色だけでなく高さでも区別する */
+.strip:not(.checks) { align-items: flex-end; }
+.cell-fail { height: 26px; }

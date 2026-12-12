@@ -329,7 +329,7 @@ Without `--home`, the data lives in a temporary directory that is removed when t
 |---|---|
 | Today (`/ui/today`) | A "needs attention" strip with counts that jump to each section, warnings (a failed collect run, a suspected spoofing mail), today's events on a time axis (an overlap marked in red, proposal-calendar blocks dashed, a line at the current time) and the next two days folded, an invitation not yet on the calendar, tasks by urgency as one-line rows with ✓ to finish and the other actions under ⋯ (overdue, today, tomorrow, then folded: within 10 days, recurring, long-term with milestones, waiting, new), related kioku conversations, the "AI work" section with correction buttons, new mail, undelivered mail and organization notices |
 | Tasks (`/ui/tasks`) | Filters by status, kind, urgency and source; closed tasks; a snoozed task and a stalled long-term task |
-| Health (`/ui/health`) | Job runs, 14 days of daily checks (one SMTP failure, two certificate warnings), mail categories, extraction counts and usage statistics |
+| Health (`/ui/health`) | A signal at the top (all clear, or what needs attention), the last 24 hours of job runs as a strip with failures listed, 14 days of daily checks as dots (one SMTP failure, two certificate warnings), mail categories, extraction counts and usage statistics |
 
 The read-only site is built from the same data by `scripts/export-demo-site.py` and published by the `demo-site` GitHub Actions workflow when a version tag is pushed (turn on Settings → Pages → Source: GitHub Actions once). Buttons, forms and logout are removed from it, and its `kioku →` link goes to kioku's own demo site.
 

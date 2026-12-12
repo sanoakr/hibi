@@ -45,7 +45,7 @@ from hibi.tasks.model import (
 
 from mcp.server.transport_security import TransportSecuritySettings
 
-from . import overview
+from . import health_view, overview
 from .auth import (
     COOKIE_MAX_AGE,
     COOKIE_NAME,
@@ -324,7 +324,9 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
         now = now_fn()
         store = Store.open(home)
         try:
-            runs = store.conn.execute("SELECT job, started_at, ok, detail FROM runs ORDER BY id DESC LIMIT 20").fetchall()
+            since = (now - timedelta(hours=health_view.RUN_WINDOW_HOURS)).isoformat()
+            runs = store.conn.execute("SELECT job, started_at, ok, detail FROM runs WHERE started_at >= ? ORDER BY id DESC",
+                                      (since,)).fetchall()
             last_ok = store.last_success("collect")
             counts = dict(store.conn.execute("SELECT category, COUNT(*) FROM messages GROUP BY category").fetchall())
             extractions = store.conn.execute("SELECT COUNT(*), SUM(kept), SUM(error IS NOT NULL) FROM extractions").fetchone()
@@ -332,8 +334,9 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
             store.close()
         history = read_history(home)[-HEALTH_DAYS:]
         stats = task_stats(log.events(), (now.date() - timedelta(days=STATS_DAYS)).isoformat())
-        return render(request, "health.html", runs=runs, last_ok=last_ok, counts=counts, extractions=extractions,
-                      history=list(reversed(history)), stats=stats, now=now)
+        hv = health_view.summarize(runs, last_ok, list(reversed(history)), now)
+        return render(request, "health.html", hv=hv, runs=runs, counts=counts, extractions=extractions,
+                      stats=stats, now=now, max_count=max(counts.values(), default=0))
 
     async def location(request: Request) -> Response:
         """場所の出入りを受ける（§5.4 の送り方 A）。中身の検査は places.record。座標は受けない。"""
