@@ -58,8 +58,8 @@
   <details{% if loop.first %} open{% endif %}>
     <summary>{{ title }}</summary>
     {% if d.done %}<h3>やったこと</h3><ul class="plain">{% for x in d.done %}<li><span class="muted">{{ x.theme }}</span>　{{ x.text }}</li>{% endfor %}</ul>{% endif %}
-    {% if d.pending %}<h3>返事待ち</h3><p class="muted hint">片付いたものと、読み取りが間違っているものだけ押す。</p><ul class="plain">{% for x in d.pending %}{% with kind = "pending" %}{% include "_ai_item.html" %}{% endwith %}{% endfor %}</ul>{% endif %}
-    {% if d.decisions %}<h3>確認したい決定</h3><p class="muted hint">AI との会話から「決めたこと」として記録した内容。合っていれば「合っている」、実行し終えていれば「済んだ」。間違いは「違う」「決めていない」「もう変わった」。押さなくても数日で欄から消える。</p><ul class="plain">{% for x in d.decisions %}{% with kind = "decision" %}{% include "_ai_item.html" %}{% endwith %}{% endfor %}</ul>{% endif %}
+    {% if d.pending %}<h3>↩ 返事待ち<span class="count">{{ d.pending | length }}</span></h3><details class="hint"><summary>押し方</summary>片付いたものと、読み取りが間違っているものだけ押す（違う・タスクにするは ⋯）。</details><ul class="ai-list">{% for x in d.pending %}{% with kind = "pending" %}{% include "_ai_item.html" %}{% endwith %}{% endfor %}</ul>{% endif %}
+    {% if d.decisions %}<h3>? 確認したい決定<span class="count">{{ d.decisions | length }}</span></h3><details class="hint"><summary>押し方</summary>AI との会話から「決めたこと」として記録した内容。合っていれば「合っている」、実行し終えていれば「済んだ」。間違いは ⋯ の「違う」「決めていない」「もう変わった」。押さなくても数日で欄から消える。</details><ul class="ai-list">{% for x in d.decisions %}{% with kind = "decision" %}{% include "_ai_item.html" %}{% endwith %}{% endfor %}</ul>{% endif %}
     {% if loop.first and d.backlog_open %}<p class="muted">溜まっている未解決 {{ d.backlog_open }} 件（直近 {{ d.backlog_days }} 日）</p>{% endif %}
   </details>
   {% endfor %}
