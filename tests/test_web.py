@@ -63,6 +63,8 @@ def test_today_shows_tasks_and_actions_write_user_events(tmp_path: Path) -> None
     assert 'href="https://github.com/sanoakr/hibi/blob/main/README.ja.md"' in page.text and 'rel="noopener"' in page.text
     assert 'href="/ui/"' in page.text  # 同じホストの kioku へ（base_path に依らない絶対パス）
     assert "<script>" not in page.text.split("htmx.min.js")[1]  # 件名などはエスケープされる
+    # 重要度の選択に選択肢がある（今日の画面だけ空だった）
+    assert '<option value="medium" selected>重要度 中</option>' in page.text
     r = client.post("/ui/api/tasks/t1/importance", data={"value": "high"}, headers=CSRF)
     assert r.status_code == 200 and "重要" in r.text
     assert client.post("/ui/api/tasks/t1/snooze", data={"days": "7"}, headers=CSRF).status_code == 200
