@@ -215,7 +215,8 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
         events = [(relative_day(d, b.day) + " " + day_label(d), [e.label() for e in lines]) for d, lines in b.events.items()]
         ai = [(ai_day_title(d), d) for d in b.ai_days]
         return render(request, "today.html", b=b, sections=sections, other_count=len(groups["other"]), events=events,
-                      ai=ai, now=now, user=request.headers.get(TS_LOGIN_HEADER, ""))
+                      ai=ai, now=now, user=request.headers.get(TS_LOGIN_HEADER, ""),
+                      importance=IMPORTANCE, importance_labels=IMPORTANCE_LABELS)
 
     async def tasks_page(request: Request) -> Response:
         now = now_fn()
