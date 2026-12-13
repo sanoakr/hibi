@@ -705,10 +705,13 @@ Orca の自動実行（5 分ごと）
 | `new_urgent` | 前回以降に、緊急度が「今すぐ」のタスクが新しくできた | 急ぎ |
 | `arrived` | 場所に着いた。その場所での今日の残りの予定を添える | ふつう |
 | `health` | 点検（§12）の失敗・警告。同じ件は 1 日 1 回 | 急ぎ |
+| `focus_slot` | 提案。30 分以上の空き時間が始まって 15 分以内に、いちばん急ぐタスク（待ち・先送り・長期の親を除く。急ぐものが無ければ期限なしのものも）を 1 つ勧める | ふつう |
+| `waiting_stale` | 提案。「待ち」のまま 3 日動きが無い（動くまで 1 回） | ふつう |
+| `meeting_prep` | 提案。1 時間以内に始まる予定に、題が 4 文字以上重なる開いたタスクがある（10 分前を切ったら `event_soon` に任せる） | ふつう |
 
 - 各件は変わらない鍵を持つ（例 `leave:<予定の id>:<開始時刻>`）。予定の時刻が変われば鍵も変わり、もう一度知らせる
 - 中身は種類・時刻・題・場所の名前・hibi の画面へのリンクだけ。**メールの本文・差出人のアドレス・座標は入れない**。タスクと予定の題は出す（`[notify] detail = "title"`、2026-12-02 に本人が決定。件数とリンクだけにする `"count"` も選べる）
-- 静かな時間（`[notify] quiet = "22:00-06:30"`）は何も返さない。静かな時間に生じた件は、明けてからも意味があるもの（`task_now`・`health`）だけを残し、過ぎた予定の件は捨てる
+- 静かな時間（`[notify] quiet = "22:00-07:00"`、2026-12-13 に 6:30 から変更）は何も返さない。静かな時間に生じた件は、明けてからも意味があるもの（`task_now`・`health`）だけを残し、過ぎた予定の件は捨てる
 
 **送った記録**：`hibi_attention_ack(keys, ref)` が `notify-log.jsonl`（追記だけ）に、鍵・時刻・送り先・Slack の投稿の ref を書く。記録のある鍵はもう返さない。
 Slack で本人が投稿に ✅ を付けると、Mentor が投稿からタスクを引いて `hibi_task_update` で済みにする（`hibi_attention_lookup(ref, text)`）。
@@ -722,6 +725,8 @@ Slack の ref は、送ったときの `post-<uuid>` と ✅ の知らせの投�
 | `hibi attention [--json] [--precheck]` | いま知らせる件。`--precheck` は件があれば 0、無ければ 1 で終わる（Orca の precheck 用） |
 | MCP `hibi_attention` / `hibi_attention_ack` / `hibi_attention_lookup` | Mentor が読む・送った記録を残す・投稿からタスクを引く |
 | MCP `hibi_today` | いまの場所（名前と時刻）を足す |
+
+- **提案（2026-12-13）**：定時の要約以外にも Mentor が助言できるよう、`focus_slot`・`waiting_stale`・`meeting_prep` を足した。急ぎの件のあとに並び、`[notify] suggest_hours`（既定 9〜18 時）の中だけ、1 日 `suggest_per_day` 件（既定 3、0 で出さない）まで。数は送った記録（`notify-log.jsonl`）の今日の分で数える。鍵は `focus:<日付>:<空きの始まり>`・`waiting_stale:<id>:<最後に動いた日>`・`prep:<予定>:<開始>`
 
 **導入済み（2026-12-02）**：場所を使わない 4 種類（`event_soon`・`task_now`・`new_urgent`・`health`）と、`hibi attention`・MCP の 3 つ・`notify-log.jsonl`（バックアップに入れる）・`[notify]` の設定（`src/hibi/attention.py`）。
 `new_urgent` は `task_now` と同じ鍵（`task_now:<id>:<日付>`）で、作られて 24 時間以内のものを呼び分けるだけ（同じタスクを二度知らせない）。`leave_soon`・`arrived`・`hibi_today` の場所は 2026-12-03 に足した（§5.4）。`arrived` は着いてから 30 分のあいだだけ出す（静かな時間に着いた分は出さない）。いまの場所が「いる」でなければ（移動中・不明）出る時刻は計算せず、10 分前の知らせだけになる。

@@ -132,6 +132,7 @@ class RulesConfig:
 
 
 NOTIFY_DETAILS = ("title", "count")
+SUGGEST_PER_DAY_MAX = 10
 QUIET_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
 
 
@@ -139,10 +140,12 @@ QUIET_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
 class NotifyConfig:
     """知らせ（design.md §9.1）。hibi は件を決めるだけで、送るのは Orca の bot。"""
 
-    quiet: tuple[tuple[int, int], tuple[int, int]] | None = ((22, 0), (6, 30))  # 静かな時間（始め・終わり、日をまたいでよい）
+    quiet: tuple[tuple[int, int], tuple[int, int]] | None = ((22, 0), (7, 0))  # 静かな時間（始め・終わり、日をまたいでよい。2026-12-13 に 6:30 から 7:00 へ）
     detail: str = "title"  # title：題を出す / count：種類と時刻だけ
     event_lead_minutes: int = 10  # 予定の何分前に知らせるか
     link: str | None = None  # 知らせに添える hibi の画面の URL
+    suggest_per_day: int = 3  # 提案（空き時間・動かない待ち・会議の前）を 1 日に何件まで出すか。0 で出さない
+    suggest_hours: tuple[tuple[int, int], tuple[int, int]] = ((9, 0), (18, 0))  # 提案を出す時間帯（日をまたがない）
 
 
 @dataclass(frozen=True)
@@ -347,17 +350,18 @@ def parse_config(data: dict[str, Any]) -> AppConfig:
 
 
 def _parse_notify(table: Any) -> NotifyConfig:
-    """`[notify]` を読む。quiet = "22:00-06:30"（"" で静かな時間なし）、detail、event_lead_minutes、link。"""
+    """`[notify]` を読む。quiet = "22:00-07:00"（"" で静かな時間なし）、detail、event_lead_minutes、link、
+    suggest_per_day（0〜10）、suggest_hours = "09:00-18:00"。"""
     if not isinstance(table, dict):
         raise ConfigError("[notify] は表にしてください")
-    quiet_value = table.get("quiet", "22:00-06:30")
+    quiet_value = table.get("quiet", "22:00-07:00")
     if not isinstance(quiet_value, str):
-        raise ConfigError("[notify]: `quiet` は \"22:00-06:30\" の形の文字列")
+        raise ConfigError("[notify]: `quiet` は \"22:00-07:00\" の形の文字列")
     quiet = None
     if quiet_value:
         m = QUIET_RE.match(quiet_value)
         if not m:
-            raise ConfigError("[notify]: `quiet` は \"22:00-06:30\" の形（24 時間制、日をまたいでよい）")
+            raise ConfigError("[notify]: `quiet` は \"22:00-07:00\" の形（24 時間制、日をまたいでよい）")
         h1, m1, h2, m2 = (int(g) for g in m.groups())
         if (h1, m1) == (h2, m2):
             raise ConfigError("[notify]: `quiet` の始めと終わりが同じです")
@@ -371,7 +375,18 @@ def _parse_notify(table: Any) -> NotifyConfig:
     link = table.get("link")
     if link is not None and (not isinstance(link, str) or not link.startswith(("https://", "http://"))):
         raise ConfigError("[notify]: `link` は http(s):// で始まる URL")
-    return NotifyConfig(quiet=quiet, detail=detail, event_lead_minutes=lead, link=link)
+    per_day = table.get("suggest_per_day", 3)
+    if not isinstance(per_day, int) or isinstance(per_day, bool) or not 0 <= per_day <= SUGGEST_PER_DAY_MAX:
+        raise ConfigError(f"[notify]: `suggest_per_day` は 0〜{SUGGEST_PER_DAY_MAX} の整数")
+    hours_value = table.get("suggest_hours", "09:00-18:00")
+    m = QUIET_RE.match(hours_value) if isinstance(hours_value, str) else None
+    if not m:
+        raise ConfigError("[notify]: `suggest_hours` は \"09:00-18:00\" の形（24 時間制）")
+    h1, m1, h2, m2 = (int(g) for g in m.groups())
+    if (h1, m1) >= (h2, m2):
+        raise ConfigError("[notify]: `suggest_hours` は日をまたがない（始めが終わりより前）")
+    return NotifyConfig(quiet=quiet, detail=detail, event_lead_minutes=lead, link=link,
+                        suggest_per_day=per_day, suggest_hours=((h1, m1), (h2, m2)))
 
 
 def load_config(home: Path | None = None) -> AppConfig:

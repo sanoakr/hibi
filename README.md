@@ -240,14 +240,16 @@ The server (`hibi serve`, 127.0.0.1:8840) serves the Web UI under `/ui` (today, 
 
 ### Notifications
 
-hibi decides what is worth telling the owner now (an event starting within 10 minutes, overdue or due-now tasks once a day, failed daily checks) but never sends anything itself. A bot on the same server (an Orca bot posting to the owner's own Slack workspace) runs `hibi attention --precheck` every few minutes, which exits 0 only when there is something new, reads the items with `hibi_attention`, posts them and records them with `hibi_attention_ack`. Items carry titles and times only, never mail bodies, addresses or coordinates. Nothing is returned during quiet hours. Settings go in `[notify]` of `accounts.toml`:
+hibi decides what is worth telling the owner now (an event starting within 10 minutes, overdue or due-now tasks once a day, failed daily checks) and a few suggestions (a task to do when a free slot of 30 minutes or more begins, a task left waiting for three days, a related open task an hour before an event; within `suggest_hours`, at most `suggest_per_day` a day) but never sends anything itself. A bot on the same server (an Orca bot posting to the owner's own Slack workspace) runs `hibi attention --precheck` every few minutes, which exits 0 only when there is something new, reads the items with `hibi_attention`, posts them and records them with `hibi_attention_ack`. Items carry titles and times only, never mail bodies, addresses or coordinates. Nothing is returned during quiet hours. Settings go in `[notify]` of `accounts.toml`:
 
 ```toml
 [notify]
-quiet = "22:00-06:30"        # "" for no quiet hours
+quiet = "22:00-07:00"        # "" for no quiet hours
 detail = "title"             # "count" to leave titles out
 event_lead_minutes = 10
 link = "https://<host>/hibi/ui/today"
+suggest_per_day = 3          # 0 to turn suggestions off
+suggest_hours = "09:00-18:00"
 ```
 
 #### Places
