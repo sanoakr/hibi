@@ -34,6 +34,15 @@ def test_self_addresses() -> None:
         parse_config({**GOOD, "identity": {"addresses": ["not-an-address"]}})
 
 
+def test_parse_health_tls_sites() -> None:
+    cfg = parse_config({**GOOD, "health": {"tls": ["Whale2.example.jp", "judge.example.jp:8443", "whale2.example.jp"]}})
+    assert cfg.health.tls == (("whale2.example.jp", 443), ("judge.example.jp", 8443))  # 重なりは 1 つに
+    assert parse_config(GOOD).health.tls == ()
+    for broken in (["bad host"], ["h.example.jp:0"], ["h.example.jp:x"], "h.example.jp", [443]):
+        with pytest.raises(ConfigError):
+            parse_config({**GOOD, "health": {"tls": broken}})
+
+
 def test_parse_config_defaults() -> None:
     cfg = parse_config(GOOD)
     assert cfg.account("math").imap_port == 993

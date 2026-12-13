@@ -14,7 +14,9 @@ from hibi.health import (
     check_calendar,
     check_imap,
     check_smtp,
+    check_tls,
     daily_status,
+    name_matches,
     notify_if_needed,
     read_history,
     streak,
@@ -169,3 +171,22 @@ def test_notify_only_on_failure_or_warning(tmp_path: Path) -> None:
     smtp_down = HealthReport(ts="t", checks=[CheckResult("smtp", False, "refused")])
     assert not notify_if_needed(CONFIG, tmp_path, smtp_down, send=send)
     assert len(sent) == 2
+
+
+def test_check_tls_reports_days_and_failures() -> None:
+    ok = check_tls("web.example.jp", 443, cert_days=lambda h, p: 30)
+    assert ok == CheckResult("tls:web.example.jp", True, "証明書の残り 30 日", "")
+    near = check_tls("web.example.jp", 8443, cert_days=lambda h, p: 3)
+    assert near.name == "tls:web.example.jp:8443" and near.ok and near.warning
+
+    def broken(h: str, p: int) -> int:
+        raise ConnectionError("TLS でつながらない")
+    bad = check_tls("web.example.jp", 443, cert_days=broken)
+    assert not bad.ok and "つながらない" in bad.detail
+
+
+def test_name_matches_wildcard_only_one_label() -> None:
+    assert name_matches("judge.example.jp", "JUDGE.example.jp")
+    assert name_matches("*.example.jp", "s330.example.jp")
+    assert not name_matches("*.example.jp", "a.b.example.jp") and not name_matches("*.example.jp", "example.jp")
+    assert not name_matches("other.example.jp", "judge.example.jp")
