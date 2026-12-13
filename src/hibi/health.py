@@ -88,6 +88,9 @@ def check_imap(
             info = imap.examine("INBOX")
         finally:
             imap.logout()
+        # 証明書を見張らない口座でも、接続のときの検証はする（期限が切れれば上のログインで失敗する）
+        if not acct.cert_watch:
+            return CheckResult(name, True, f"受信箱 {info.exists} 通（証明書の期限は見張らない）")
         days = cert_days(acct.imap_host, acct.imap_port)
     except Exception as exc:  # noqa: BLE001 点検はどの失敗も記録して続ける
         return CheckResult(name, False, f"{type(exc).__name__}: {exc}")
