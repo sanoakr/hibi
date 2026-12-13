@@ -5,6 +5,7 @@
 id = "work"                              # 英小文字・数字・-・_（秘密情報の名前 imap-<id> に使う）
 imap_host = "imap.example.com"
 imap_port = 993                          # IMAPS（TLS）。証明書は必ず検証する
+# cert_watch = false                     # 点検で証明書の期限を見張らない（自分で管理しないサーバー。接続の検証はする）
 username = "your-login-name"             # IMAP のログイン名
 address = "you@example.com"       # このアカウントのメールアドレス
 

@@ -103,6 +103,17 @@ def test_check_imap_ok_and_failure(tmp_path: Path) -> None:
     assert not bad.ok and "login refused" in bad.detail
 
 
+def test_check_imap_without_cert_watch(tmp_path: Path) -> None:
+    write_secret(tmp_path, "imap-shared", "pw")
+    cfg = parse_config({"mail": [{"id": "shared", "imap_host": "imap.example.jp", "username": "u",
+                                  "address": "u@example.jp", "cert_watch": False}]})
+    asked: list[str] = []
+    got = check_imap(cfg.account("shared"), tmp_path, connect=lambda h, p: FakeImap(),
+                     cert_days=lambda h, p: asked.append(h) or 1)  # type: ignore[func-returns-value]
+    # 自分で管理しないサーバーは、残りが少なくても警告しない（期限は問い合わせない）
+    assert got.ok and not got.warning and asked == [] and "見張らない" in got.detail
+
+
 def test_check_smtp_does_not_send() -> None:
     assert check_smtp(CONFIG.briefing, smtp_factory=FakeSmtp).ok  # type: ignore[arg-type]
     no_tls = check_smtp(CONFIG.briefing, smtp_factory=lambda *a, **k: FakeSmtp(starttls=False))  # type: ignore[arg-type]

@@ -43,6 +43,7 @@ class MailAccount:
     username: str
     address: str
     imap_port: int = DEFAULT_IMAP_PORT
+    cert_watch: bool = True  # 点検で証明書の残りの日数を見るか。自分で管理しないサーバー（共用のホスティング）は false
 
     @property
     def secret_name(self) -> str:
@@ -192,6 +193,13 @@ def _optional_int(table: dict[str, Any], key: str, default: int, where: str) -> 
     return value
 
 
+def _optional_bool(table: dict[str, Any], key: str, default: bool, where: str) -> bool:
+    value = table.get(key, default)
+    if not isinstance(value, bool):
+        raise ConfigError(f"{where}: `{key}` は true か false にしてください")
+    return value
+
+
 def _reject_placeholder(value: str, key: str, where: str) -> str:
     """例の値（`your-...`・`you@...`）が残っていれば断る。"""
     lowered = value.lower()
@@ -225,6 +233,7 @@ def parse_config(data: dict[str, Any]) -> AppConfig:
                 username=_reject_placeholder(_require_str(table, "username", where), "username", where),
                 address=_check_address(_require_str(table, "address", where), "address", where),
                 imap_port=_optional_int(table, "imap_port", DEFAULT_IMAP_PORT, where),
+                cert_watch=_optional_bool(table, "cert_watch", True, where),
             )
         )
 

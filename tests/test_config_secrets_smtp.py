@@ -38,6 +38,7 @@ def test_parse_config_defaults() -> None:
     cfg = parse_config(GOOD)
     assert cfg.account("math").imap_port == 993
     assert cfg.account("math").secret_name == "imap-math"
+    assert cfg.account("math").cert_watch  # 証明書は既定で見張る
     assert cfg.briefing is not None and cfg.briefing.smtp_port == 25 and cfg.briefing.starttls
     with pytest.raises(ConfigError):
         cfg.account("nope")
@@ -48,6 +49,7 @@ def test_parse_config_defaults() -> None:
     [
         {"mail": [{"id": "Math!", "imap_host": "h", "username": "u", "address": "u@example.jp"}]},
         {"mail": [{"id": "a", "imap_host": "h", "username": "u", "address": "not-an-address"}]},
+        {"mail": [{"id": "a", "imap_host": "h", "username": "u", "address": "u@example.jp", "cert_watch": "no"}]},
         {"mail": [{"id": "a", "imap_host": "h", "username": "u", "address": "u@example.jp", "imap_port": 0}]},
         {"mail": [{"id": "a", "imap_host": "h", "username": "u", "address": "u@example.jp"}] * 2},
         {"briefing": {"smtp_host": "h", "from": "u@example.jp"}},
