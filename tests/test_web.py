@@ -123,7 +123,7 @@ def test_base_path_pages_work_with_and_without_prefix(tmp_path: Path) -> None:
     for path, headers in (("/hibi/ui/today", {}), ("/ui/today", {"tailscale-user-login": USER})):
         page = client.get(path, headers=headers)
         assert page.status_code == 200
-        assert 'href="/hibi/ui/tasks"' in page.text and 'href="/hibi/ui/static/style.css"' in page.text
+        assert 'href="/hibi/ui/tasks"' in page.text and 'href="/hibi/ui/static/style.css?v=' in page.text
         assert 'hx-post="/hibi/ui/api/tasks"' in page.text
         own = page.text.replace('href="/ui/" class="muted" title="kioku', "")  # kioku への意図的なリンクだけは除く
         assert 'href="/ui/' not in own and 'hx-post="/ui/' not in own  # 接頭辞の無い絶対パスが残らない
@@ -181,3 +181,12 @@ def test_today_ten_day_section_includes_later_tasks_within_ten_days(tmp_path: Pa
     # 緊急度の印は変えない（欄の範囲だけを広げる）。八日先と十日先は「先」、週内のやつは「今週」
     row = lambda tid: section[section.index(f'id="task-{tid}"') - 80:section.index(f'id="task-{tid}"')]  # noqa: E731
     assert "u-later" in row("b") and "u-later" in row("c") and "u-week" in row("a")
+
+
+def test_css_url_changes_with_its_content(tmp_path: Path) -> None:
+    from hibi.web import asset_version
+    css = tmp_path / "style.css"
+    css.write_text("a { color: red; }")
+    first = asset_version(css)
+    css.write_text("a { color: blue; }")
+    assert len(first) == 10 and asset_version(css) != first  # 中身が変われば URL も変わり、古い写しが使われない
