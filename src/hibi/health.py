@@ -23,7 +23,7 @@ from hibi.mail.smtp_self import DEFAULT_TIMEOUT_SECONDS, build_message, send_to_
 from hibi.secrets import read_secret
 
 HEALTH_FILE_NAME = "health.jsonl"
-CERT_WARN_DAYS = 21
+CERT_WARN_DAYS = 7
 STREAK_GOAL_DAYS = 7
 CALENDAR_LOOKAHEAD_DAYS = 1
 _CERT_TIME_FORMAT = "%b %d %H:%M:%S %Y %Z"
