@@ -130,6 +130,11 @@ button.reopen { margin-left: auto; }
 .timeline { position: relative; margin: 4px 0 8px; border-top: 1px solid var(--line); }
 .timeline .hour { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
 .timeline .hour span { position: relative; top: -1px; background: var(--bg); padding-right: 4px; }
+.timeline .gap {
+  position: absolute; left: var(--gutter); right: 0; display: flex; align-items: center; justify-content: center;
+  border-top: 1px dashed var(--line); font-size: 11px; color: var(--muted);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 35%, transparent) 6px 7px);
+}
 .timeline .block {
   position: absolute; overflow: hidden; font-size: 12px; line-height: 1.35; padding: 2px 6px; border-radius: 5px;
   left: calc(var(--gutter) + (100% - var(--gutter)) * var(--lane) / var(--lanes)); width: calc((100% - var(--gutter)) / var(--lanes) - 3px);
@@ -139,7 +144,7 @@ button.reopen { margin-left: auto; }
 .timeline .block.proposal { background: transparent; border: 1px dashed var(--accent); border-left: 4px dashed var(--accent); }
 .timeline .block.free { background: transparent; border-style: dotted; opacity: 0.7; }
 .timeline .block.conflict { background: color-mix(in srgb, var(--error) 12%, var(--card)); border-color: var(--error); border-left-color: var(--error); }
-.timeline .tag { font-size: 10px; padding: 0 4px; border-radius: 3px; border: 1px solid var(--accent); color: var(--accent); margin-right: 3px; }
+.timeline .tag { white-space: nowrap; font-size: 10px; padding: 0 4px; border-radius: 3px; border: 1px solid var(--accent); color: var(--accent); margin-right: 3px; }
 .timeline .tag-conflict { border-color: var(--error); color: var(--error); font-weight: 700; }
 .timeline .now-line { position: absolute; left: var(--gutter); right: 0; border-top: 2px solid var(--u-overdue); }
 .timeline .now-line::before { content: ""; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--u-overdue); }
