@@ -207,7 +207,7 @@ sequenceDiagram
 | `org.hibi.server` | 常駐 | Web UI と MCP（127.0.0.1:8840） |
 | `org.hibi.collect` | 15 分ごと | 取り込み、仕分け、抽出、自動の完了、本文の消去、予定の取り込み、作業の枠 |
 | `org.hibi.backup` | 毎日 6:05 | 正本（タスクとカレンダー書き込みの記録、設定。秘密情報とキャッシュは除く）を `[backup] dest`（既定 `~/.hibi/backups`）に `keep` 世代まで保存する。`hibi backup --list` / `--restore FILE --to 空のDIR` |
-| `org.hibi.health` | 毎日 6:15 | 点検（IMAP、SMTP（送らない）、カレンダー、証明書の期限）。失敗か警告があれば自分宛てに知らせる |
+| `org.hibi.health` | 毎日 6:15 | 点検（IMAP、SMTP（送らない）、カレンダー、証明書の期限。`[health] tls` に書いたサーバーの証明書も見る）。失敗か警告があれば自分宛てに知らせる |
 | `org.hibi.brief` | 毎日 7:00（届かなければ 7:15） | 朝のブリーフィングを自分宛てに送る。今日すでに送っていれば何もしない |
 
 ## 使い方

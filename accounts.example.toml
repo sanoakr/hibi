@@ -51,3 +51,7 @@ starttls = true                          # STARTTLS が無ければ送らない
 from = "you@example.com"
 to = "you@example.com"            # 送り先はこの 1 件に固定される
 # smtp_username = "..."                  # 認証が要るサーバーだけ。パスワードは `hibi secret set smtp-briefing`
+
+# 毎朝の点検で、メールのほかに証明書の期限を見張るサーバー（7 日未満で警告、検証の失敗は点検の失敗）。ポートを略すと 443
+# [health]
+# tls = ["www.example.jp", "app.example.jp:8443"]

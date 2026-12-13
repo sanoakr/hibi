@@ -134,6 +134,17 @@ class RulesConfig:
 
 NOTIFY_DETAILS = ("title", "count")
 SUGGEST_PER_DAY_MAX = 10
+HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
+DEFAULT_TLS_PORT = 443
+TLS_SITES_MAX = 20
+
+
+@dataclass(frozen=True)
+class HealthConfig:
+    """`[health]`：毎朝の点検で、証明書の期限を見張るサーバー（メールの口座のほか。design.md §13）。"""
+    tls: tuple[tuple[str, int], ...] = ()  # （ホスト名, ポート）
+
+
 QUIET_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
 
 
@@ -162,6 +173,7 @@ class AppConfig:
     deadlines: DeadlineConfig = field(default_factory=DeadlineConfig)
     backup: BackupConfig = field(default_factory=BackupConfig)
     notify: NotifyConfig = field(default_factory=NotifyConfig)
+    health: HealthConfig = field(default_factory=HealthConfig)
 
     @property
     def self_addresses(self) -> frozenset[str]:
@@ -344,6 +356,7 @@ def parse_config(data: dict[str, Any]) -> AppConfig:
             raise ConfigError("[backup]: `keep` は 1 以上の整数")
         backup = BackupConfig(dest=dest, keep=keep)
     notify = _parse_notify(data.get("notify")) if "notify" in data else NotifyConfig()
+    health = _parse_health(data.get("health")) if "health" in data else HealthConfig()
     teams = None
     if "teams" in data:
         table = data["teams"]
@@ -355,7 +368,28 @@ def parse_config(data: dict[str, Any]) -> AppConfig:
     return AppConfig(
         mail=tuple(accounts), briefing=briefing, extra_self_addresses=tuple(extra), calendar=calendar, rules=rules,
         ui_base_path=base_path, teams=teams, planner=planner, deadlines=deadlines, backup=backup, notify=notify,
+        health=health,
     )
+
+
+def _parse_health(table: Any) -> HealthConfig:
+    """`[health]` を読む。tls = ["whale2.example.jp", "judge.example.jp:8443"]（ポートを略すと 443）。"""
+    if not isinstance(table, dict):
+        raise ConfigError("[health] は表にしてください")
+    items = table.get("tls", [])
+    if not isinstance(items, list) or len(items) > TLS_SITES_MAX:
+        raise ConfigError(f"[health]: `tls` は {TLS_SITES_MAX} 件までの文字列の配列")
+    sites: list[tuple[str, int]] = []
+    for item in items:
+        if not isinstance(item, str):
+            raise ConfigError("[health]: `tls` の各項目は \"ホスト名\" か \"ホスト名:ポート\"")
+        host, _, port_text = item.strip().partition(":")
+        port = int(port_text) if port_text.isdigit() else (DEFAULT_TLS_PORT if not port_text else 0)
+        if not HOSTNAME_RE.match(host) or not (0 < port < 65536):
+            raise ConfigError(f"[health]: `tls` の {item!r} はホスト名（と 1〜65535 のポート）にしてください")
+        if (host.lower(), port) not in sites:
+            sites.append((host.lower(), port))
+    return HealthConfig(tls=tuple(sites))
 
 
 def _parse_notify(table: Any) -> NotifyConfig:

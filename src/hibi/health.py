@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import smtplib
 import socket
 import ssl
+import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -27,6 +29,12 @@ CERT_WARN_DAYS = 7
 STREAK_GOAL_DAYS = 7
 CALENDAR_LOOKAHEAD_DAYS = 1
 _CERT_TIME_FORMAT = "%b %d %H:%M:%S %Y %Z"
+# Web などの証明書は macOS のシステムの openssl で取る。venv の Python は「ローカルネットワーク」の許可が無く、
+# 同じサブネットのサーバー（elite など）へつなぐと No route to host で止められる（システムの署名つきの道具は通る）
+SYSTEM_OPENSSL = "/usr/bin/openssl"
+_VERIFY_RE = re.compile(r"Verify return code: (\d+) \(([^)]*)\)")
+_NOT_AFTER_RE = re.compile(r"Not After\s*:\s*(.+)")
+_SAN_RE = re.compile(r"DNS:([^,\s]+)")
 
 
 @dataclass
@@ -71,6 +79,53 @@ def tls_cert_days(host: str, port: int, timeout: float = DEFAULT_TIMEOUT_SECONDS
     context = ssl.create_default_context()
     with socket.create_connection((host, port), timeout=timeout) as raw, context.wrap_socket(raw, server_hostname=host) as tls:
         return cert_days_left(tls.getpeercert() or {})
+
+
+class CertCheckError(Exception):
+    """証明書の検証に失敗した（期限切れ・名前の不一致など）。"""
+
+
+def openssl_cert_days(host: str, port: int, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> int:
+    """システムの openssl でつなぎ、証明書を検証して、期限までの日数を返す。検証に失敗すれば例外。"""
+    hello = subprocess.run(
+        [SYSTEM_OPENSSL, "s_client", "-connect", f"{host}:{port}", "-servername", host, "-showcerts"],
+        input="", capture_output=True, text=True, timeout=timeout, check=False,
+    )
+    verify = _VERIFY_RE.search(hello.stdout)
+    if verify is None:
+        raise ConnectionError(f"TLS でつながらない（{(hello.stderr.strip().splitlines() or ['?'])[-1][:120]}）")
+    if verify.group(1) != "0":
+        raise CertCheckError(f"証明書の検証に失敗（{verify.group(2)}）")
+    text = subprocess.run(
+        [SYSTEM_OPENSSL, "x509", "-noout", "-text"],
+        input=hello.stdout, capture_output=True, text=True, timeout=timeout, check=False,
+    ).stdout
+    # LibreSSL の s_client は名前を確かめないので、ここで SAN と照らす
+    if not any(name_matches(pattern, host) for pattern in _SAN_RE.findall(text)):
+        raise CertCheckError(f"証明書に {host} の名前が無い")
+    not_after = _NOT_AFTER_RE.search(text)
+    if not_after is None:
+        raise ValueError("証明書の期限を読めない")
+    return cert_days_left({"notAfter": not_after.group(1).strip()})
+
+
+def name_matches(pattern: str, host: str) -> bool:
+    """証明書の名前（`*.example.jp` のワイルドカードは左端の 1 段だけ）がホスト名に合うか。"""
+    pattern, host = pattern.lower().rstrip("."), host.lower().rstrip(".")
+    if pattern.startswith("*."):
+        head, _, rest = host.partition(".")
+        return bool(head) and rest == pattern[2:]
+    return pattern == host
+
+
+def check_tls(host: str, port: int, cert_days: Callable[[str, int], int] = openssl_cert_days) -> CheckResult:
+    """`[health] tls` のサーバーの証明書を検証し、期限が近ければ警告する。"""
+    name = f"tls:{host}" if port == 443 else f"tls:{host}:{port}"
+    try:
+        days = cert_days(host, port)
+    except Exception as exc:  # noqa: BLE001 点検はどの失敗も記録して続ける
+        return CheckResult(name, False, f"{type(exc).__name__}: {exc}")
+    return CheckResult(name, True, f"証明書の残り {days} 日", _cert_warning(days))
 
 
 def check_imap(
@@ -175,6 +230,8 @@ def run_checks(config: AppConfig, home: Path) -> HealthReport:
         report.checks.append(check_imap(acct, home))
     if config.briefing is not None:
         report.checks.append(check_smtp(config.briefing))
+    for host, port in config.health.tls:
+        report.checks.append(check_tls(host, port))
     report.checks.extend(check_calendar(config, home))
     collect = check_collect(home)
     if collect is not None:

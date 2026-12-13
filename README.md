@@ -207,7 +207,7 @@ sequenceDiagram
 | `org.hibi.server` | always on | Web UI and MCP (127.0.0.1:8840) |
 | `org.hibi.collect` | every 15 minutes | Collect, classify, extract, auto-complete, purge bodies, collect events, work blocks |
 | `org.hibi.backup` | daily 6:05 | Backs up the canonical files (task/calendar-write logs, config; not secrets or the cache) to `[backup] dest` (default `~/.hibi/backups`), keeping `keep` generations. `hibi backup --list` / `--restore FILE --to EMPTY_DIR` |
-| `org.hibi.health` | daily 6:15 | Health check (IMAP, SMTP without sending, calendars, certificate expiry). Notifies the owner on failure or warning |
+| `org.hibi.health` | daily 6:15 | Health check (IMAP, SMTP without sending, calendars, certificate expiry, plus the servers listed under `[health] tls`). Notifies the owner on failure or warning |
 | `org.hibi.brief` | daily 7:00 (7:15 if not delivered) | Sends the morning briefing to the owner. Does nothing if already sent today |
 
 ## Usage

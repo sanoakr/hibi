@@ -796,7 +796,7 @@ launchd のジョブも同じ制約を受けうる。kioku のトークン（`~/
 - **バックアップ（`hibi backup`）**：正本（`task-events.jsonl`・`calendar-writes.jsonl`・`plan-declined.jsonl`・`recurring.toml`・`accounts.toml`・`ui-users`・`health.jsonl`）を、日付つきの tar.gz（0600）にして `[backup] dest`（既定 `~/.hibi/backups`）へ置く。書いたあとに読み戻して確かめ、`keep`（既定 30）世代を超えた古いものを消す。キャッシュ（`hibi.db`）と秘密情報（`secrets/`）は入れない（作り直せる／バックアップ先に平文の写しを増やさない）。`hibi backup --list`、`--restore FILE --to 空のDIR`（`~/.hibi` には直接戻さず、確かめてから手で戻す）。点検は最新のバックアップが 36 時間より古い、またはなければ失敗にする。**同じディスクの中では、ディスクの故障には効かない**ので、`dest` を別のディスクや別の機械にするのが望ましい（§14）
 - Ollama に届かない、またはモデルが無いときは、取り込みと規則の仕分けだけを進め、抽出は次の回に回す（メッセージに印を付けない）。続けば警告を出す
 - 認証の点検を毎日行う。refresh に失敗した、期限が 14 日以内、アカウントの取り込みが 1 時間以上成功していない、のどれかで警告を出す
-- **点検（`hibi health`、P0 から）**：IMAP（ログインして受信箱を `EXAMINE`）、SMTP（STARTTLS まで。送らない）、カレンダー（共有したカレンダーの予定の件数、提案用のカレンダーがあるか）、証明書の残りの日数（7 日未満で警告。自分で管理しないサーバーは `[[mail]]` に `cert_watch = false` を書いて見張らない。接続のときの検証はする）を確かめ、
+- **点検（`hibi health`、P0 から）**：IMAP（ログインして受信箱を `EXAMINE`）、SMTP（STARTTLS まで。送らない）、カレンダー（共有したカレンダーの予定の件数、提案用のカレンダーがあるか）、証明書の残りの日数（7 日未満で警告。自分で管理しないサーバーは `[[mail]]` に `cert_watch = false` を書いて見張らない。接続のときの検証はする）。メールのほかのサーバー（Web など）の証明書は `[health] tls = ["host", "host:port"]` に書くと、検証と期限を見る（`tls:<host>`）。これはシステムの `/usr/bin/openssl` で取る。venv の Python は macOS の「ローカルネットワーク」の許可が無く、同じサブネットのサーバー（elite）へは No route to host で止められるため（2026-12-14）。LibreSSL の s_client は名前を確かめないので、SAN との照合は hibi がするを確かめ、
   `~/.hibi/health.jsonl` に追記する。失敗か警告があれば自分宛てに知らせる（SMTP が失敗した日は送れないので、記録だけ）。`hibi health --status` で直近 14 日と連続の成功日数を見る
 - 警告は `/health`、ブリーフィングの先頭、kioku の「状態」画面に出す
 
