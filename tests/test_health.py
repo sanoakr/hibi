@@ -96,7 +96,7 @@ def test_check_imap_ok_and_failure(tmp_path: Path) -> None:
     write_secret(tmp_path, "imap-math", "pw")
     acct = CONFIG.account("math")
     fake = FakeImap()
-    ok = check_imap(acct, tmp_path, connect=lambda h, p: fake, cert_days=lambda h, p: 10)
+    ok = check_imap(acct, tmp_path, connect=lambda h, p: fake, cert_days=lambda h, p: 5)
     assert ok.ok and "42" in ok.detail and fake.examined == ["INBOX"]
     assert ok.warning  # 証明書の残りが少ない
     bad = check_imap(acct, tmp_path, connect=lambda h, p: FakeImap(fail=True), cert_days=lambda h, p: 90)
