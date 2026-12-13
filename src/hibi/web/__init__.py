@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import secrets
@@ -62,6 +63,12 @@ from .auth import (
 )
 
 PACKAGE_DIR = Path(__file__).parent
+ASSET_VERSION_LENGTH = 10
+
+
+def asset_version(path: Path) -> str:
+    """静的ファイルの中身の短いハッシュ。URL に付けて、中身が変わったらブラウザに取り直させる。"""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:ASSET_VERSION_LENGTH]
 SNOOZE_CHOICES = {"1": 1, "3": 3, "7": 7}
 HEALTH_DAYS = 14
 # 今日の画面に出す AI との作業の日数（昨日から）
@@ -127,6 +134,7 @@ def mcp_token(home: Path) -> str:
 def build_app(home: Path, token: str | None = None, allowed_users: set[str] | None = None, now_fn=None, base_path: str = "",  # type: ignore[no-untyped-def]
               mcp_server=None, mcp_bearer: str | None = None, location_bearer: str | None = None) -> Starlette:
     templates = Jinja2Templates(directory=PACKAGE_DIR / "templates")
+    css_version = asset_version(PACKAGE_DIR / "static" / "style.css")  # 起動時に一度だけ計算する
     # AI との作業の訂正のボタンの名前と説明（_ai_item.html）
     templates.env.globals.update(labels=kioku.CORRECTIONS, help=kioku.CORRECTION_HELP)
     token = token or ui_token(home)
@@ -168,7 +176,9 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
         return row["sessions"] if row else []
 
     def render(request: Request, name: str, status_code: int = 200, **ctx: Any) -> HTMLResponse:
-        return templates.TemplateResponse(request, name, {"base": base, **ctx}, status_code=status_code)
+        return templates.TemplateResponse(
+            request, name, {"base": base, "css_version": css_version, **ctx}, status_code=status_code
+        )
 
     async def login(request: Request) -> Response:
         default = f"{base}/ui/today"

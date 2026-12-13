@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}hibi{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{{ base }}/ui/static/favicon.svg">
-  <link rel="stylesheet" href="{{ base }}/ui/static/style.css">
+  <link rel="stylesheet" href="{{ base }}/ui/static/style.css?v={{ css_version }}">
   <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
 </head>
 <body hx-headers='{"x-hibi-ui": "1"}'>

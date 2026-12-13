@@ -26,7 +26,7 @@ def test_exported_site_is_read_only_and_links_resolve(tmp_path: Path) -> None:
         assert "/ui/" not in text and "<form" not in text and "<button" not in text and "hx-post" not in text, page
         assert "read-only sample" in text and 'href="https://example.com/kioku/"' in text
         for link in re.findall(r'(?:href|src)="(/hibi/[^"]*)"', text):
-            rel = unquote(link.removeprefix("/hibi/").split("#")[0])
+            rel = unquote(link.removeprefix("/hibi/").split("#")[0].split("?")[0])  # ?v= は取り直しのための版
             target = out / rel if rel.endswith((".css", ".svg")) else out / rel / "index.html"
             assert target.exists(), (page, link)
 
