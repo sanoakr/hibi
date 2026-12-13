@@ -17,6 +17,8 @@ from hibi.config import BriefingConfig
 from hibi.secrets import read_secret
 
 BRIEFING_HEADER = "X-Hibi-Briefing"
+NOTE_SUBJECT_PREFIX = "[hibi] "
+NOTE_MAX_CHARS = 20000  # 知らせの本文の上限（長い出力をそのまま送らない）
 DEFAULT_TIMEOUT_SECONDS = 30
 
 
@@ -41,6 +43,22 @@ def build_message(cfg: BriefingConfig, subject: str, text: str, html: str | None
     if html is not None:
         msg.add_alternative(html, subtype="html")
     return msg
+
+
+def build_note(cfg: BriefingConfig, subject: str, body: str) -> EmailMessage:
+    """ほかの仕組みが出した短い知らせを、ブリーフィングと同じ経路で自分宛てのメールにする。
+
+    件名は 1 行。本文は空にできず、`NOTE_MAX_CHARS` 文字まで。
+    """
+    subject = subject.strip()
+    if not subject or "\n" in subject or "\r" in subject:
+        raise ValueError("件名は 1 行で、空にできません")
+    body = body.strip()
+    if not body:
+        raise ValueError("本文が空です")
+    if len(body) > NOTE_MAX_CHARS:
+        raise ValueError(f"本文が長すぎます（{len(body)} 文字。上限 {NOTE_MAX_CHARS}）")
+    return build_message(cfg, subject=NOTE_SUBJECT_PREFIX + subject, text=body + "\n")
 
 
 def _check_recipients(cfg: BriefingConfig, msg: EmailMessage) -> None:

@@ -274,6 +274,7 @@ cp accounts.example.toml ~/.hibi/accounts.toml   # username と address を書�
 uv run hibi secret set imap-<id>                 # IMAP のパスワードを対話で入力
 uv run hibi probe                                # 読み取り専用の接続確認（集計だけ）
 uv run hibi smtp-test                            # 設定の宛先に試験のメールを 1 通送る
+echo '本文' | uv run hibi note --subject '件名'     # 標準入力の本文を設定の宛先に送る（ほかの仕組みからの知らせ）
 uv run hibi calendar check                       # 共有されたカレンダーを読む（件数だけ）
 uv run hibi calendar setup-proposal              # 提案用のカレンダー「hibi 提案」を作って共有する
 uv run hibi calendar test-write                  # 試験の予定を作り、二重に作らないことを確かめて消す

@@ -274,6 +274,7 @@ cp accounts.example.toml ~/.hibi/accounts.toml   # edit username and address (ot
 uv run hibi secret set imap-<id>                 # enter the IMAP password interactively
 uv run hibi probe                                # read-only connection check (aggregates only)
 uv run hibi smtp-test                            # send one test mail to the configured recipient
+echo 'text' | uv run hibi note --subject 'title'  # send a short note (stdin) to the configured recipient
 uv run hibi calendar check                       # read the shared calendars (counts only)
 uv run hibi calendar setup-proposal              # create and share the proposal calendar "hibi 提案"
 uv run hibi calendar test-write                  # create a test event, check it is not duplicated, delete it

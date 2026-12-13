@@ -8,7 +8,15 @@ from pathlib import Path
 import pytest
 
 from hibi.config import BriefingConfig, ConfigError, parse_config
-from hibi.mail.smtp_self import BRIEFING_HEADER, RecipientNotAllowed, TlsUnavailable, build_message, send_to_self
+from hibi.mail.smtp_self import (
+    BRIEFING_HEADER,
+    NOTE_MAX_CHARS,
+    RecipientNotAllowed,
+    TlsUnavailable,
+    build_message,
+    build_note,
+    send_to_self,
+)
 from hibi.secrets import SecretError, read_secret, write_secret
 
 GOOD = {
@@ -130,3 +138,20 @@ def test_send_refuses_without_tls(tmp_path: Path) -> None:
     with pytest.raises(TlsUnavailable):
         send_to_self(BRIEF, build_message(BRIEF, "s", "t"), tmp_path, smtp_factory=factory)
     assert FakeSMTP.instances[-1].sent == []
+
+
+def test_build_note() -> None:
+    msg = build_note(BRIEF, "  today  ", "\nline 1\nline 2\n\n")
+    assert msg["Subject"] == "[hibi] today"
+    assert msg[BRIEFING_HEADER] == "1"
+    assert msg["To"] == BRIEF.to_addr
+    assert msg.get_content() == "line 1\nline 2\n"
+
+
+@pytest.mark.parametrize(
+    ("subject", "body"),
+    [("", "x"), ("a\nBcc: other@example.org", "x"), ("ok", "  \n "), ("ok", "x" * (NOTE_MAX_CHARS + 1))],
+)
+def test_build_note_rejects(subject: str, body: str) -> None:
+    with pytest.raises(ValueError):
+        build_note(BRIEF, subject, body)
