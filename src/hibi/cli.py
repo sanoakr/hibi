@@ -23,7 +23,7 @@ from hibi.calendar.gcal import CalendarError
 from hibi.config import ConfigError, hibi_home, load_config
 from hibi.health import STREAK_GOAL_DAYS, append_report, daily_status, notify_if_needed, read_history, run_checks, streak
 from hibi.mail.imap_ro import ImapError
-from hibi.mail.smtp_self import build_message, send_to_self
+from hibi.mail.smtp_self import build_message, build_note, send_to_self
 from hibi.probe import DEFAULT_DAYS, DEFAULT_SAMPLE, format_report, probe_account, save_report
 from hibi.secrets import SecretError, write_secret
 
@@ -90,6 +90,26 @@ def cmd_smtp_test(args: argparse.Namespace) -> int:
         print(f"送れませんでした: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_ERROR
     print(f"送りました: {cfg.smtp_host}:{cfg.smtp_port} → 設定の宛先（Message-ID {msg['Message-ID']}）")
+    return EXIT_OK
+
+
+def cmd_note(args: argparse.Namespace) -> int:
+    """標準入力の本文を、件名を付けて設定の宛先（自分）に送る。"""
+    home = hibi_home()
+    config = load_config(home)
+    if config.briefing is None:
+        print("accounts.toml に [briefing] がありません", file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        msg = build_note(config.briefing, args.subject, sys.stdin.read())
+        send_to_self(config.briefing, msg, home)
+    except ValueError as exc:
+        print(f"送りませんでした: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    except (smtplib.SMTPException, OSError) as exc:
+        print(f"送れませんでした: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"送りました（Message-ID {msg['Message-ID']}）")
     return EXIT_OK
 
 
@@ -247,6 +267,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     smtp_test = sub.add_parser("smtp-test", help="設定の宛先（自分）に試験のメールを 1 通送る")
     smtp_test.set_defaults(func=cmd_smtp_test)
+
+    note = sub.add_parser("note", help="標準入力の本文を、件名を付けて設定の宛先（自分）に送る（ほかの仕組みからの知らせ用）")
+    note.add_argument("--subject", required=True, help="件名（先頭に [hibi] が付く）")
+    note.set_defaults(func=cmd_note)
 
     calendar_commands.register(sub)
     jobs.register(sub)
