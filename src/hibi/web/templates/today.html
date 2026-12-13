@@ -72,8 +72,9 @@
   <h2>今日の予定</h2>
   {% if timeline.all_day %}<div class="all-day">{% for s in timeline.all_day %}<span class="all-day-item">終日 {{ s }}</span>{% endfor %}</div>{% endif %}
   {% if timeline.blocks %}
-  <div class="timeline" style="height: calc({{ timeline.end_hour - timeline.start_hour }} * var(--hour-h))">
+  <div class="timeline" style="height: calc({{ timeline.units }} * var(--hour-h))">
     {% for h, pos in timeline.hours %}<div class="hour" style="top: {{ '%.2f' % pos }}%"><span>{{ h }}</span></div>{% endfor %}
+    {% for g in timeline.gaps %}<div class="gap" style="top: {{ '%.2f' % g.top }}%; height: {{ '%.2f' % g.height }}%"><span>{{ g.label }}</span></div>{% endfor %}
     {% for blk in timeline.blocks %}
     <div class="block{% if blk.proposal %} proposal{% endif %}{% if blk.free %} free{% endif %}{% if blk.conflict %} conflict{% endif %}"
          style="top: {{ '%.2f' % blk.top }}%; height: {{ '%.2f' % blk.height }}%; --lane: {{ blk.lane }}; --lanes: {{ blk.lanes }}"
