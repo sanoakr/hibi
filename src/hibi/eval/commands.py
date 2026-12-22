@@ -13,7 +13,7 @@ from hibi.eval.evalset import SET_FILE, build_set, eval_dir, new_set_id, read_js
 from hibi.eval.prompts import BASE_VERSION, PROMPTS, output_key
 from hibi.eval.review import REVIEW_FILE, read_rejected, write_review
 from hibi.eval.run import extract_all, gold_from, judge_all, load_outputs, report
-from hibi.llm import LOCAL_MODEL, THINK_LEVELS, OllamaClient, OpenAICompatClient, local_name
+from hibi.llm import LOCAL_MODEL, THINK_LEVELS, LocalOpenAIClient, OllamaClient, OpenAICompatClient, local_name
 from hibi.store import Store
 
 EXIT_OK = 0
@@ -62,7 +62,13 @@ def _set_dir(home: Path, set_id: str) -> Path:
 
 
 def _client(home: Path, key: str, local_model: str = LOCAL_MODEL, think: str | None = None,  # type: ignore[no-untyped-def]
-            max_output: int | None = None):
+            max_output: int | None = None, engine: str = "ollama", url: str | None = None):
+    if key == "local" and engine == "openai":
+        if think:
+            raise SystemExit("--engine openai では --think は使えない（思考は切る）")
+        if not url:
+            raise SystemExit("--engine openai には --url が要る（例: http://127.0.0.1:8000）")
+        return LocalOpenAIClient(local_model, url, max_output)
     if key == "local":
         return OllamaClient(local_model, think=think, max_output=max_output)
     if key == "claude":
@@ -95,10 +101,10 @@ def cmd_extract(args: argparse.Namespace) -> int:
     config = load_config(home)
     set_dir = _set_dir(home, args.set)
     items = read_jsonl(set_dir / SET_FILE)
-    client = _client(home, args.model, args.local_model, args.think, args.max_output)
+    client = _client(home, args.model, args.local_model, args.think, args.max_output, args.engine, args.url)
     version = VERSIONS[args.prompt]
     tag = _model_tag(local_name(args.local_model, args.think)) if args.model == "local" else ""
-    out = set_dir / f"extract-{args.model}{tag}{_suffix(version)}.jsonl"
+    out = set_dir / f"extract-{args.model}{tag}{_suffix(version)}{args.tag}.jsonl"
     n = extract_all(items, client, out, sorted(config.self_addresses), args.limit,
                     progress=lambda s: print(s, flush=True) if args.verbose else None, version=version)
     rows = list({r["eval_id"]: r for r in read_jsonl(out)}.values())
@@ -173,6 +179,9 @@ def register(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     extract.add_argument("--local-model", default=LOCAL_MODEL, help=f"比べるローカルのモデル（既定 {LOCAL_MODEL}、本番と同じ）")
     extract.add_argument("--think", choices=THINK_LEVELS, help="ローカルのモデルに思考させる深さ（既定は思考なし、本番と同じ）")
     extract.add_argument("--max-output", type=int, help="ローカルのモデルの出力の上限（トークン）。指定しなくても考えるモデル用")
+    extract.add_argument("--engine", choices=("ollama", "openai"), default="ollama", help="ローカルのエンジン（openai は Splash など、鍵なしの OpenAI 形式）")
+    extract.add_argument("--url", help="--engine openai のサーバーの URL（例: http://127.0.0.1:8000）")
+    extract.add_argument("--tag", default="", help="出力ファイル名の末尾に足す印（例: -r2。同じモデルを測り直すとき）")
     extract.add_argument("--limit", type=int)
     extract.add_argument("-v", "--verbose", action="store_true")
     extract.set_defaults(func=cmd_extract)

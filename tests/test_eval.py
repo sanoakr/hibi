@@ -206,3 +206,27 @@ def test_think_client_payload_and_name(monkeypatch: pytest.MonkeyPatch, tmp_path
         llm.OllamaClient("qwen4:35b", think="huge")
     # 思考ありの出力は、思考なしと別のファイルになる
     assert commands._judge_file(tmp_path, "extract-v1", llm.local_name("qwen4:35b", "high")).name == "judge-qwen4_35b_think_high.jsonl"
+
+
+def test_local_openai_client_payload(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from hibi import llm
+    from hibi.eval import commands
+
+    sent: list[tuple[str, dict[str, Any], dict[str, str] | None]] = []
+
+    def fake_post(url: str, payload: dict[str, Any], headers: dict[str, str] | None = None) -> dict[str, Any]:
+        sent.append((url, payload, headers))
+        return {"choices": [{"message": {"content": "{}"}}], "usage": {"prompt_tokens": 5, "completion_tokens": 2}}
+
+    monkeypatch.setattr(llm, "_post", fake_post)
+    client = commands._client(tmp_path, "local", "unsloth/m:Q4", None, None, "openai", "http://127.0.0.1:8000/")
+    reply = client.chat("s", "u")
+    url, payload, headers = sent[0]
+    assert url == "http://127.0.0.1:8000/v1/chat/completions" and headers is None  # 鍵なし
+    assert payload["reasoning_effort"] == "none" and payload["seed"] == llm.SEED
+    assert payload["temperature"] == llm.TEMPERATURE and payload["max_tokens"] == llm.MAX_OUTPUT_TOKENS
+    assert (reply.prompt_tokens, reply.output_tokens) == (5, 2)
+    with pytest.raises(SystemExit):
+        commands._client(tmp_path, "local", "m", None, None, "openai", None)  # url が要る
+    with pytest.raises(SystemExit):
+        commands._client(tmp_path, "local", "m", "high", None, "openai", "http://x")  # think とは併用しない
