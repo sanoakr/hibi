@@ -125,6 +125,37 @@ class OpenAICompatClient:
         return Reply(content, time.monotonic() - start, usage.get("prompt_tokens"), usage.get("completion_tokens"))
 
 
+class LocalOpenAIClient:
+    """ローカルの OpenAI 形式のサーバー（Splash など）。鍵なし。評価の比較用で、本番では使わない。
+
+    Ollama と条件をそろえる（温度・seed・出力の上限）。思考は reasoning_effort で切る（think は見ない）。
+    """
+
+    def __init__(self, model: str, url: str, max_output: int | None = None) -> None:
+        if not url:
+            raise ValueError("url is required")
+        self.model, self.url, self.name = model, url.rstrip("/"), model
+        self.max_output = max_output or MAX_OUTPUT_TOKENS
+
+    def chat(self, system: str, user: str) -> Reply:
+        start = time.monotonic()
+        body = _post(
+            f"{self.url}/v1/chat/completions",
+            {
+                "model": self.model,
+                "stream": False,
+                "reasoning_effort": "none",
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                "temperature": TEMPERATURE,
+                "seed": SEED,
+                "max_tokens": self.max_output,
+            },
+        )
+        usage = body.get("usage") or {}
+        content = body["choices"][0]["message"].get("content") or ""
+        return Reply(content, time.monotonic() - start, usage.get("prompt_tokens"), usage.get("completion_tokens"))
+
+
 class CallError(RuntimeError):
     pass
 
