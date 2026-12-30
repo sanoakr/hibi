@@ -5,6 +5,7 @@
 <form class="filters" method="get">
   <select name="status" aria-label="状態">
     <option value="open"{% if status == "open" %} selected{% endif %}>開いているもの</option>
+    <option value="snoozed"{% if status == "snoozed" %} selected{% endif %}>隠しているもの</option>
     <option value="closed"{% if status == "closed" %} selected{% endif %}>閉じたもの</option>
     <option value="all"{% if status == "all" %} selected{% endif %}>すべて</option>
   </select>
@@ -16,6 +17,6 @@
   </select>
   <button type="submit">絞る</button>
 </form>
-<p class="muted">{{ rows | length }} 件</p>
+<p class="muted">{{ rows | length }} 件{% if hidden_count %}（ほかに<a href="{{ base }}/ui/tasks?{{ hidden_query }}">隠しているもの {{ hidden_count }} 件</a>）{% endif %}</p>
 <ul class="tasks">{% for r in rows %}{% include "_task_row.html" %}{% endfor %}</ul>
 {% endblock %}

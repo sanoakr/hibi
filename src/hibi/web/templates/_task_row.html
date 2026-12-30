@@ -1,6 +1,7 @@
 {% set t = r.t %}
-{# 1 行のタスク。左の ✓ で済み、ほかの操作は右の ⋯ に畳む。操作すると、この行が結果に置き換わる #}
-<li class="task u-{{ r.urgency }} imp-{{ t.importance }}{% if not t.is_open %} closed{% endif %}" id="task-{{ t.id }}" style="--u: {{ r.color }}"
+{# 1 行のタスク。左の ✓ で済み、ほかの操作は右の ⋯ に畳む。操作すると、この行が結果に置き換わる。
+   notice は操作の直後だけ渡される、何をしたかの文 #}
+<li class="task u-{{ r.urgency }} imp-{{ t.importance }}{% if not t.is_open %} closed{% endif %}{% if r.snoozed %} snoozed{% endif %}" id="task-{{ t.id }}" style="--u: {{ r.color }}"
     hx-target="#task-{{ t.id }}" hx-swap="outerHTML">
   <div class="task-main">
     {% if t.is_open %}
@@ -12,27 +13,29 @@
     {% if t.status == "waiting" %}<span class="badge wait">待</span>{% endif %}
     {% if r.stale %}<span class="badge stale">滞</span>{% endif %}
     {% if not t.is_open %}<span class="badge">{{ r.status_label }}</span>{% endif %}
+    {% if r.snoozed %}<span class="badge">{{ r.snooze_label }}まで非表示</span>{% endif %}
     <span class="title">{{ t.title }}</span>
     {% if t.due %}<span class="due">期限 {{ t.due | replace("T", " ") }}</span>{% endif %}
     {% if r.progress %}<span class="muted small">進み {{ r.progress[0] }}/{{ r.progress[1] }}</span>{% endif %}
     {% if r.next_step %}<span class="muted small">次の一手: {{ r.next_step }}</span>{% endif %}
     {% if t.is_open %}
+    {% if r.snoozed %}<button class="unsnooze" hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/unsnooze">{{ "元に戻す" if can_undo else "隠すのをやめる" }}</button>{% endif %}
     <details class="more">
       <summary title="ほかの操作" aria-label="ほかの操作">⋯</summary>
       <div class="actions">
         <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/done">済み</button>
-        <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/snooze" hx-vals='{"days": "1"}'>明日まで隠す</button>
-        <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/snooze" hx-vals='{"days": "7"}'>1 週間</button>
+        <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/snooze" hx-vals='{"days": "1"}' title="明日まで、今日の画面と通知に出さない（期限は変わらない）">明日また出す</button>
+        <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/snooze" hx-vals='{"days": "7"}' title="1 週間、今日の画面と通知に出さない（期限は変わらない）">1 週間後にまた出す</button>
         {% if t.status == "waiting" %}
-        <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/status" hx-vals='{"value": "todo"}'>待ちを外す</button>
+        <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/status" hx-vals='{"value": "todo"}'>返事待ちをやめる</button>
         {% else %}
-        <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/status" hx-vals='{"value": "waiting"}'>待ち</button>
+        <button hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/status" hx-vals='{"value": "waiting"}' title="ほかの人の返事や作業を待っている">返事待ちにする</button>
         {% endif %}
         <select name="value" hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/importance" hx-trigger="change" aria-label="重要度">
           {% for imp in importance %}<option value="{{ imp }}"{% if imp == t.importance %} selected{% endif %}>重要度 {{ importance_labels[imp] }}</option>{% endfor %}
         </select>
         {% if t.created_by.startswith("llm") or t.created_by == "rule" %}
-        <button class="warn" hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/dismiss" title="自動で作られたが要らなかった（誤検出として数える）">不要</button>
+        <button class="warn" hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/dismiss" title="自動で作られたが要らなかった（誤検出として数える）">不要（誤検出）</button>
         {% else %}
         <button class="warn" hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/cancel">取りやめ</button>
         {% endif %}
@@ -42,6 +45,8 @@
     <button class="reopen" hx-post="{{ base }}/ui/api/tasks/{{ t.id }}/reopen">開き直す</button>
     {% endif %}
   </div>
+  {% if notice %}<div class="notice" role="status">{{ notice }}</div>{% endif %}
+  {% if r.snooze_warning %}<div class="snooze-warning">⚠ {{ r.snooze_warning }}</div>{% endif %}
   {% if t.source.get("type") == "mail" %}
   <div class="source muted">{{ r.source_kind }} ← {{ t.source.get("from", "") }}「{{ t.source.get("subject", "") }}」{% if t.source.get("quote") %}<q>{{ t.source.get("quote") }}</q>{% endif %}</div>
   {% endif %}

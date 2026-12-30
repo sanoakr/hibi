@@ -190,3 +190,71 @@ def test_css_url_changes_with_its_content(tmp_path: Path) -> None:
     first = asset_version(css)
     css.write_text("a { color: blue; }")
     assert len(first) == 10 and asset_version(css) != first  # 中身が変われば URL も変わり、古い写しが使われない
+
+
+def _row_task(home: Path, due: str | None = None) -> TaskLog:
+    log = TaskLog(home)
+    log.append("create", "t1", "user", {"title": "書類を出す"} | ({"due": due} if due else {}))
+    return log
+
+
+def test_snooze_shows_result_and_can_be_undone(tmp_path: Path) -> None:
+    log = _row_task(tmp_path)
+    client = _authed(tmp_path)
+    page = client.get("/ui/tasks").text
+    assert "明日また出す" in page and "1 週間後にまた出す" in page and "返事待ちにする" in page
+    r = client.post("/ui/api/tasks/t1/snooze", data={"days": "7"}, headers=CSRF)
+    assert "11/30（月）まで隠しました" in r.text and "元に戻す" in r.text and "snooze-warning" not in r.text
+    # 隠す日を変えたときは、前の日には戻らないので「元に戻す」とは書かない
+    r = client.post("/ui/api/tasks/t1/snooze", data={"days": "1"}, headers=CSRF)
+    assert "11/24（火）まで隠しました" in r.text and "元に戻す" not in r.text and "隠すのをやめる" in r.text
+    assert "書類を出す" not in client.get("/ui/today").text
+    r = client.post("/ui/api/tasks/t1/unsnooze", headers=CSRF)
+    assert "隠すのをやめました" in r.text and "まで非表示" not in r.text
+    assert log.tasks()["t1"].snooze_until is None
+    assert "書類を出す" in client.get("/ui/today").text
+
+
+def test_other_actions_show_what_was_done(tmp_path: Path) -> None:
+    _row_task(tmp_path)
+    client = _authed(tmp_path)
+    for path, data, expected in (
+        ("status", {"value": "waiting"}, "返事待ちにしました"), ("status", {"value": "todo"}, "未着手に戻しました"),
+        ("importance", {"value": "high"}, "重要度を「高」にしました"), ("done", {}, "済みにしました"), ("reopen", {}, "未着手に戻しました"),
+        ("cancel", {}, "取りやめました"), ("dismiss", {}, "不要にしました"),
+    ):
+        r = client.post(f"/ui/api/tasks/t1/{path}", data=data, headers=CSRF)
+        assert r.status_code == 200 and f'role="status">{expected}<' in r.text, path
+    assert 'role="status"' not in client.get("/ui/tasks?status=all").text  # 結果の文は操作の直後だけ
+
+
+def test_snoozing_past_the_due_date_warns(tmp_path: Path) -> None:
+    cases = (("2026-11-26", "隠している間に期限 11/26（木）を過ぎます"), ("2026-11-20", "期限 11/20（金）を過ぎています"),
+             ("2026-11-30", None))  # 期限の当日にまた出るなら、注意は要らない
+    for i, (due, expected) in enumerate(cases):
+        home = tmp_path / str(i)
+        home.mkdir()
+        _row_task(home, due)
+        text = _authed(home).post("/ui/api/tasks/t1/snooze", data={"days": "7"}, headers=CSRF).text
+        assert (expected in text) if expected else ("snooze-warning" not in text), due
+
+
+def test_task_list_hides_snoozed_and_links_to_them(tmp_path: Path) -> None:
+    log = _row_task(tmp_path)
+    log.append("create", "t2", "user", {"title": "見えるほう"})
+    log.append("snooze", "t1", "user", {"until": "2026-11-30"})
+    client = _authed(tmp_path)
+    page = client.get("/ui/tasks?source=manual").text
+    assert "書類を出す" not in page and "見えるほう" in page and "隠しているもの 1 件" in page
+    assert "/ui/tasks?status=snoozed&amp;kind=&amp;urgency=&amp;source=manual" in page
+    hidden = client.get("/ui/tasks?status=snoozed").text
+    assert "書類を出す" in hidden and "11/30（月）まで非表示" in hidden and "見えるほう" not in hidden
+    assert "まで非表示" in client.get("/ui/tasks?status=all").text
+    log.append("complete", "t1", "user")  # 済んだものは、隠しているものに数えない
+    assert "0 件" in client.get("/ui/tasks?status=snoozed").text
+
+
+def test_error_script_is_served(tmp_path: Path) -> None:
+    client = _authed(tmp_path)
+    assert "/ui/static/app.js?v=" in client.get("/ui/today").text
+    assert "htmx:responseError" in client.get("/ui/static/app.js").text
