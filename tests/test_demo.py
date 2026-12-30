@@ -101,7 +101,8 @@ def test_main_pages_render(client: TestClient) -> None:
 def test_snoozed_and_stalled_tasks(client: TestClient) -> None:
     today = client.get("/ui/today").text
     assert "図書館の開館時間のアンケートに答える" not in today  # snoozed until next week
-    assert "図書館の開館時間のアンケートに答える" in client.get("/ui/tasks").text
+    assert "図書館の開館時間のアンケートに答える" not in client.get("/ui/tasks").text
+    assert "図書館の開館時間のアンケートに答える" in client.get("/ui/tasks?status=snoozed").text
     assert today.count("badge stale") == 1  # only the website rebuild has been idle for 20 days
 
 

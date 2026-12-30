@@ -12,6 +12,7 @@ import secrets
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -74,8 +75,24 @@ HEALTH_DAYS = 14
 # 今日の画面に出す AI との作業の日数（昨日から）
 AI_DAYS = 3
 STATS_DAYS = 30
+# 状態を変える操作 → 記録の op と、押した後に出す文
+CLOSE_OPS = {"done": ("complete", "済みにしました"), "dismiss": ("dismiss", "不要にしました"), "cancel": ("cancel", "取りやめました"),
+             "reopen": ("reopen", "未着手に戻しました")}
+STATUS_NOTICES = {"todo": "未着手に戻しました", "doing": "進行中にしました", "waiting": "返事待ちにしました"}
 # 今日の画面の「10日以内の期限」の範囲（余裕の日数）。緊急度の「今週」（7 日）より広く、先のタスクの一部も入る
 UPCOMING_DAYS = 10
+
+
+def snooze_warning(task: Task, now: datetime) -> str:
+    """期限を越えて隠しているときの注意。隠している間は、期限が来ても急ぎの通知が出ないため。"""
+    due = task.due_at(now.tzinfo)
+    if not task.is_open or not task.snoozed(now) or due is None or not task.snooze_until:
+        return ""
+    if due < now:
+        return f"期限 {day_label(due.date())}を過ぎています。隠している間は通知も出ません"
+    if due.date() < date.fromisoformat(task.snooze_until[:10]):
+        return f"隠している間に期限 {day_label(due.date())}を過ぎます。その間は通知も出ません"
+    return ""
 
 
 def split_by_day(groups: dict[str, list[Task]], now: datetime) -> None:
@@ -135,6 +152,7 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
               mcp_server=None, mcp_bearer: str | None = None, location_bearer: str | None = None) -> Starlette:
     templates = Jinja2Templates(directory=PACKAGE_DIR / "templates")
     css_version = asset_version(PACKAGE_DIR / "static" / "style.css")  # 起動時に一度だけ計算する
+    js_version = asset_version(PACKAGE_DIR / "static" / "app.js")
     # AI との作業の訂正のボタンの名前と説明（_ai_item.html）
     templates.env.globals.update(labels=kioku.CORRECTIONS, help=kioku.CORRECTION_HELP)
     token = token or ui_token(home)
@@ -160,7 +178,9 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
             "status_label": STATUS_LABELS.get(task.status, task.status),
             "source_kind": SOURCE_KIND_LABELS.get(task.source.get("kind", ""), ""),
             "stale": task.stale(now),
-            "snoozed": task.snoozed(now),
+            "snoozed": task.is_open and task.snoozed(now),
+            "snooze_label": day_label(date.fromisoformat(task.snooze_until[:10])) if task.snooze_until else "",
+            "snooze_warning": snooze_warning(task, now),
             "progress": (sum(1 for c in kids if c.status == "done"), len(kids)) if task.kind == "long" and kids else None,
             "next_step": open_kids[0].title if open_kids else None,
             "related": related or [],  # 関連する kioku の会話（related.py）
@@ -177,7 +197,7 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
 
     def render(request: Request, name: str, status_code: int = 200, **ctx: Any) -> HTMLResponse:
         return templates.TemplateResponse(
-            request, name, {"base": base, "css_version": css_version, **ctx}, status_code=status_code
+            request, name, {"base": base, "css_version": css_version, "js_version": js_version, **ctx}, status_code=status_code
         )
 
     async def login(request: Request) -> Response:
@@ -242,10 +262,13 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
             if t.parent_id:
                 children.setdefault(t.parent_id, []).append(t)
         rows = []
+        hidden_count = 0
         for t in sorted(all_tasks.values(), key=lambda t: sort_key(t, now)):
             if status == "open" and not t.is_open:
                 continue
             if status == "closed" and t.is_open:
+                continue
+            if status == "snoozed" and not (t.is_open and t.snoozed(now)):
                 continue
             if kind and t.kind != kind:
                 continue
@@ -253,8 +276,12 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
                 continue
             if source and t.source.get("type", "manual") != source:
                 continue
+            if status == "open" and t.snoozed(now):
+                hidden_count += 1  # 今日の画面と同じく出さない。件数と、一覧へのリンクだけ出す
+                continue
             rows.append(view(t, now, children.get(t.id)))
-        return render(request, "tasks.html", rows=rows, status=status, kind=kind, level=level, source=source, now=now,
+        hidden_query = urlencode({"status": "snoozed", "kind": kind, "urgency": level, "source": source})
+        return render(request, "tasks.html", rows=rows, hidden_count=hidden_count, hidden_query=hidden_query, status=status, kind=kind, level=level, source=source, now=now,
                       kinds=KINDS, kind_labels=KIND_LABELS, levels=URGENCY_LEVELS, urgency_labels=URGENCY_LABELS,
                       importance=IMPORTANCE, importance_labels=IMPORTANCE_LABELS)
 
@@ -267,25 +294,37 @@ def build_app(home: Path, token: str | None = None, allowed_users: set[str] | No
             return HTMLResponse("タスクがありません", status_code=404)
         form = await request.form()
         now = now_fn()
-        if op in ("done", "dismiss", "cancel", "reopen"):
-            log.append({"done": "complete", "dismiss": "dismiss", "cancel": "cancel", "reopen": "reopen"}[op], task_id, "user", reason="Web UI")
+        notice = ""
+        if op in CLOSE_OPS:
+            log_op, notice = CLOSE_OPS[op]
+            log.append(log_op, task_id, "user", reason="Web UI")
         elif op == "snooze":
             days = SNOOZE_CHOICES.get(str(form.get("days", "1")), 1)
-            log.append("snooze", task_id, "user", {"until": (now.date() + timedelta(days=days)).isoformat()}, reason="Web UI")
+            until = now.date() + timedelta(days=days)
+            log.append("snooze", task_id, "user", {"until": until.isoformat()}, reason="Web UI")
+            notice = f"{day_label(until)}まで隠しました"
+        elif op == "unsnooze":
+            log.append("snooze", task_id, "user", {"until": None}, reason="Web UI")
+            notice = "隠すのをやめました"
         elif op == "importance" and form.get("value") in IMPORTANCE:
             log.append("update", task_id, "user", {"importance": form.get("value")}, reason="Web UI")
+            notice = f"重要度を「{IMPORTANCE_LABELS[str(form.get('value'))]}」にしました"
         elif op == "status" and form.get("value") in ("todo", "doing", "waiting"):
             log.append("update", task_id, "user", {"status": form.get("value")}, reason="Web UI")
+            notice = STATUS_NOTICES[str(form.get("value"))]
         elif op == "due":
             try:
                 due = parse_due(str(form.get("value") or "").strip() or None, now.date())
             except SystemExit as exc:
                 return HTMLResponse(str(exc), status_code=400)
             log.append("update", task_id, "user", {"due": due}, reason="Web UI")
+            notice = "期限を変えました"
         else:
             return HTMLResponse("操作が違います", status_code=400)
         updated = log.tasks()[task_id]
-        return render(request, "_task_row.html", r=view(updated, now, related=related_of(task_id)), now=now, importance=IMPORTANCE, importance_labels=IMPORTANCE_LABELS)
+        # 隠す前が「隠していない」ときだけ「元に戻す」（隠す日を変えたときは、前の日には戻らないため）
+        can_undo = op == "snooze" and not task.snoozed(now)
+        return render(request, "_task_row.html", r=view(updated, now, related=related_of(task_id)), notice=notice, can_undo=can_undo, now=now, importance=IMPORTANCE, importance_labels=IMPORTANCE_LABELS)
 
     async def task_add(request: Request) -> Response:
         form = await request.form()

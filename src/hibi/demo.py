@@ -121,7 +121,7 @@ def _task_events(now: datetime) -> list[dict[str, Any]]:
     ev(_at(now, -40, 10, 0), "create", "t-demo-0011", DEMO_ACTOR_USER,
        {"title": "講義のサイトを作り直す", "kind": "long", "importance": "low", "source": {"type": "manual"}})
     ev(_at(now, -20, 10, 0), "touch", "t-demo-0011", DEMO_ACTOR_USER)
-    # snoozed until next week (hidden from the today page, visible in the task list)
+    # snoozed until next week (hidden from the today page, listed under "隠しているもの" on the tasks page)
     ev(_at(now, -3, 12, 0), "create", "t-demo-0012", llm,
        {"title": "図書館の開館時間のアンケートに答える", "importance": "low",
         "source": mail("reply", "図書館", "アンケート：開館時間について", "短いアンケートにご回答ください。")})

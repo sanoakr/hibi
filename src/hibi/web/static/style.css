@@ -212,3 +212,13 @@ details.hint > summary::before { content: "？ "; }
 /* 失敗の四角は色だけでなく高さでも区別する */
 .strip:not(.checks) { align-items: flex-end; }
 .cell-fail { height: 26px; }
+
+/* 操作の結果・処理中・失敗（app.js）。隠しているタスクは薄くするが、結果の文と戻すボタンは薄くしない */
+li.task.snoozed { border-style: dashed; border-left-style: solid; }
+li.task.snoozed .title, li.task.snoozed .due, li.task.snoozed .source { opacity: 0.6; }
+.notice, .snooze-warning, .op-error { flex-basis: 100%; font-size: 13px; padding-left: 30px; }
+.notice { font-weight: 600; }
+.ai-item .op-error, form.add .op-error { padding-left: 0; }
+.op-error { color: var(--error); }
+.busy { cursor: progress; }
+.busy button, .busy select, .busy input { opacity: 0.5; cursor: progress; }
